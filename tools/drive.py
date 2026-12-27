@@ -365,6 +365,18 @@ def _():
     time.sleep(4)
     shot("16-picker")
     import re
+    def tap(pattern):
+        sh("uiautomator dump /sdcard/u.xml")
+        m = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh("cat /sdcard/u.xml"))
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            sh("input tap %d %d" % ((x1 + x2) // 2, (y1 + y2) // 2))
+            time.sleep(2)
+        return bool(m)
+    # "Recent" is often empty on a test phone, so go to Downloads
+    tap('content-desc="Show roots"')
+    tap('text="Downloads?"')
+    shot("16-downloads")
     for _i in range(3):
         sh("uiautomator dump /sdcard/u.xml")
         x = sh("cat /sdcard/u.xml")

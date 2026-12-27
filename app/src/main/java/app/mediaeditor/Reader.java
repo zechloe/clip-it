@@ -36,7 +36,7 @@ final class Reader {
     private boolean arrived;
     private final Frame live = new Frame();
     private long shown = Long.MIN_VALUE, frameUs, length;
-    private boolean inDone;
+    private boolean inDone, outDone, queued;
     private final int cw, ch;
     private int[] keptTex, keptFbo;
     private final long[] keptAt = new long[KEPT];
@@ -103,8 +103,11 @@ final class Reader {
 
     private void seek(long us) {
         x.seekTo(Math.max(0, us), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-        codec.flush();
+        // flushing a decoder that has had nothing yet throws away its setup, and it then never gives a frame
+        if (queued) codec.flush();
+        queued = false;
         inDone = false;
+        outDone = false;
         shown = Long.MIN_VALUE;
     }
 
@@ -112,12 +115,13 @@ final class Reader {
     private boolean decode(long want, long keepFrom) throws IOException {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int idle = 0;
-        while (true) {
+        while (!outDone) {
             if (!inDone) {
                 int i = codec.dequeueInputBuffer(2000);
                 if (i >= 0) {
                     ByteBuffer b = codec.getInputBuffer(i);
                     int n = x.readSampleData(b, 0);
+                    queued = true;
                     if (n < 0) {
                         codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inDone = true;
@@ -134,6 +138,7 @@ final class Reader {
             }
             idle = 0;
             boolean end = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+            outDone = end;
             long at = info.presentationTimeUs;
             boolean hit = info.size > 0 && at >= want - frameUs / 2;
             boolean keep = info.size > 0 && keepFrom >= 0 && at >= keepFrom;
@@ -144,8 +149,8 @@ final class Reader {
                 if (keep) copy(at);
             }
             if (hit) return true;
-            if (end) return false;
         }
+        return false;
     }
 
     Frame at(long want, boolean backwards) throws IOException {

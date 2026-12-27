@@ -8,3 +8,5 @@ screens/
 media/
 app/src/main/cpp/lame/
 app/.cxx/
+__pycache__/
+*.pyc
