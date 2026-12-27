@@ -359,8 +359,8 @@ def _():
     home()
     sh("mkdir -p /sdcard/Download")
     adb("push", "media/voice.m4a", "/sdcard/Download/picked.m4a")
-    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/picked.m4a")
-    time.sleep(3)
+    sh("content call --uri content://media --method scan_volume --arg external_primary")
+    time.sleep(8)
     p.js("A.new('audio');A.phone();1")
     time.sleep(4)
     shot("16-picker")
@@ -392,7 +392,7 @@ def _():
     home()
     q = sh("content query --uri content://media/external/audio/media --projection _id:_display_name | grep picked | head -1")
     i = q.split("_id=")[1].split(",")[0]
-    sh("am start -n %s/.MainActivity -a android.intent.action.SEND -t audio/mp4 --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/audio/media/%s" % (A, i))
+    sh("am start -n %s/.MainActivity -a android.intent.action.SEND -t audio/mp4 --grant-read-uri-permission -d content://media/external/audio/media/%s --eu android.intent.extra.STREAM content://media/external/audio/media/%s" % (A, i, i))
     wait(p, "cur==='edit'&&!busyOpening", 40)
     check("shared file opens", True)
 

@@ -6,6 +6,7 @@ mkdir -p screens media out
 show() {
   r=$?
   adb logcat -d -b crash | tail -40 || true
+  adb logcat -d -s ClipIt | grep -m3 -A14 "save failed" || true
   adb logcat -d | grep -E "ClipIt|chromium.*(Uncaught|ERROR)|AndroidRuntime" | tail -60 || true
   if [ $r -ne 0 ]; then
     m=$( (tail -15 test.log; adb logcat -d -b crash | grep -E "AndroidRuntime|FATAL" | tail -12; adb logcat -d | grep -E "ClipIt|Uncaught" | tail -15) 2>/dev/null | cut -c1-300 )

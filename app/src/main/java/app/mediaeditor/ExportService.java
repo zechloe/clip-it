@@ -196,8 +196,8 @@ public class ExportService extends Service {
         } catch (Job.Cancelled e) {
             end("cancel", "");
         } catch (Throwable e) {
-            Log.e("ClipIt", "save failed", e);
-            end("fail", plain(e));
+            Log.e("ClipIt", "save failed: " + e, e);
+            end("fail", plain(e) + (BuildConfig.DEBUG ? " [" + e + " @ " + (e.getStackTrace().length > 0 ? e.getStackTrace()[0] : "") + "]" : ""));
         } finally {
             watch.interrupt();
             try {

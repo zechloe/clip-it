@@ -342,6 +342,7 @@ public class MainActivity extends Activity {
                 ClipData c = ClipData.newRawUri(name, l.get(0));
                 for (int i = 1; i < l.size(); i++) c.addItem(new ClipData.Item(l.get(i)));
                 s.setClipData(c);
+                if (l.size() == 1) s.putExtra(Intent.EXTRA_TITLE, name);
                 return show(Intent.createChooser(s, null));
             } catch (JSONException e) {
                 return false;

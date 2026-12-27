@@ -9,6 +9,7 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 /** Song title, artist and cover picture, written the way each kind of file keeps them. */
@@ -104,24 +105,74 @@ final class Tags {
         if (list.size() == 0) return;
         byte[] udta = box("udta", box("meta", int4(0), box("hdlr", int4(0), int4(0), ascii("mdir"), ascii("appl"), int4(0), int4(0), new byte[1]),
                 box("ilst", list.toByteArray())));
-        try (RandomAccessFile r = new RandomAccessFile(f, "rw")) {
+        insert(f, udta);
+    }
+
+    /** Puts a box at the end of "moov". Android writes "moov" before the sound, so the sound's positions move along. */
+    static void insert(File f, byte[] udta) throws IOException {
+        File tmp = new File(f.getPath() + ".tag");
+        try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
             long at = 0, len = r.length();
             while (at + 8 <= len) {
                 r.seek(at);
                 long size = r.readInt() & 0xffffffffL;
                 byte[] type = new byte[4];
                 r.readFully(type);
-                if (size < 8) return;
-                // only safe when "moov" is the last thing in the file, so no positions move
-                if (new String(type, StandardCharsets.ISO_8859_1).equals("moov") && at + size == len) {
-                    r.seek(len);
-                    r.write(udta);
-                    r.seek(at);
-                    r.writeInt((int) (size + udta.length));
-                    return;
+                if (size < 8 || at + size > len) return;
+                if (!new String(type, StandardCharsets.ISO_8859_1).equals("moov")) {
+                    at += size;
+                    continue;
                 }
-                at += size;
+                byte[] moov = new byte[(int) size];
+                r.seek(at);
+                r.readFully(moov);
+                shift(moov, 8, moov.length, at + size, udta.length);
+                try (RandomAccessFile w = new RandomAccessFile(tmp, "rw")) {
+                    w.setLength(0);
+                    copy(r, w, 0, at);
+                    w.writeInt((int) (size + udta.length));
+                    w.write(moov, 4, moov.length - 4);
+                    w.write(udta);
+                    copy(r, w, at + size, len - at - size);
+                }
+                break;
             }
+        }
+        if (tmp.exists() && !tmp.renameTo(f)) throw new IOException("tags");
+    }
+
+    private static void copy(RandomAccessFile from, RandomAccessFile to, long at, long n) throws IOException {
+        byte[] b = new byte[1 << 16];
+        from.seek(at);
+        while (n > 0) {
+            int k = from.read(b, 0, (int) Math.min(b.length, n));
+            if (k <= 0) throw new IOException("tags");
+            to.write(b, 0, k);
+            n -= k;
+        }
+    }
+
+    /** Adds "by" to every stored position that lies after "moov". */
+    private static void shift(byte[] d, int from, int to, long after, int by) {
+        ByteBuffer m = ByteBuffer.wrap(d);
+        for (int at = from; at + 8 <= to; ) {
+            int size = m.getInt(at);
+            if (size < 8 || at + size > to) return;
+            String type = new String(d, at + 4, 4, StandardCharsets.ISO_8859_1);
+            if (type.equals("trak") || type.equals("mdia") || type.equals("minf") || type.equals("stbl")) shift(d, at + 8, at + size, after, by);
+            if (type.equals("stco")) {
+                for (int i = 0, n = m.getInt(at + 12); i < n; i++) {
+                    long v = m.getInt(at + 16 + i * 4) & 0xffffffffL;
+                    if (v >= after) m.putInt(at + 16 + i * 4, (int) (v + by));
+                }
+            }
+            if (type.equals("co64")) {
+                for (int i = 0, n = m.getInt(at + 12); i < n; i++) {
+                    long v = m.getLong(at + 16 + i * 8);
+                    if (v >= after) m.putLong(at + 16 + i * 8, v + by);
+                }
+            }
+            at += size;
         }
     }
 }
