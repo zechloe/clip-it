@@ -1,0 +1,39 @@
+#!/bin/bash
+# Runs on a test phone. Every sound and picture here is made up on the spot.
+set -euo pipefail
+A=app.mediaeditor
+mkdir -p screens media out
+show() {
+  r=$?
+  adb logcat -d -b crash | tail -40 || true
+  adb logcat -d | grep -E "ClipIt|chromium.*(Uncaught|ERROR)|AndroidRuntime" | tail -60 || true
+  if [ $r -ne 0 ]; then
+    m=$( (tail -15 test.log; adb logcat -d -b crash | grep -E "AndroidRuntime|FATAL" | tail -12; adb logcat -d | grep -E "ClipIt|Uncaught" | tail -15) 2>/dev/null | cut -c1-300 )
+    m=${m//'%'/%25}; m=${m//$'\n'/%0A}
+    echo "::error title=Phone test failed::$m"
+  fi
+  pip install -q pillow >/dev/null 2>&1 || true
+  python3 tools/show.py || true
+}
+trap show EXIT
+pip install -q websocket-client
+ff() { ffmpeg -loglevel error -y "$@"; }
+# a tone with a silent second in the middle
+ff -f lavfi -i "sine=f=440:d=8" -af "volume=enable='between(t,3,4.5)':volume=0" -ac 2 media/tone.mp3
+ff -f lavfi -i "sine=f=330:d=5" -ac 1 -ar 22050 media/low.wav
+ff -f lavfi -i "sine=f=550:d=6" -ac 2 -ar 48000 -c:a aac media/voice.m4a
+ff -f lavfi -i testsrc2=s=1280x720:d=6:r=30 -f lavfi -i "sine=f=600:d=6" -c:v libx264 -pix_fmt yuv420p -g 30 -c:a aac -shortest media/wide.mp4
+# filmed upright: stored sideways with a turn mark, as phones do
+ff -f lavfi -i testsrc2=s=640x360:d=4:r=30 -f lavfi -i "sine=f=800:d=4" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest media/side.mp4
+ff -display_rotation -90 -i media/side.mp4 -c copy media/tall.mp4
+ff -f lavfi -i testsrc=s=600x400 -frames:v 1 media/photo.jpg
+ff -f lavfi -i "color=c=orange:s=200x100,format=rgba,drawbox=x=20:y=20:w=60:h=60:color=blue:t=fill" -frames:v 1 media/logo.png
+adb install -g app/build/outputs/apk/debug/app-debug.apk
+adb shell pm grant $A android.permission.POST_NOTIFICATIONS || true
+adb logcat -c
+adb shell am start -W -n $A/.MainActivity
+sleep 8
+adb shell mkdir -p /sdcard/Android/data/$A/files
+for f in media/*; do adb push "$f" "/sdcard/Android/data/$A/files/" > /dev/null; done
+python3 -u tools/drive.py 2>&1 | tee test.log
+if adb logcat -d -b crash | grep -E "FATAL EXCEPTION|$A" ; then echo "::error::The app crashed"; exit 1; fi
