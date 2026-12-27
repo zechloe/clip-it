@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
                 // the WebView itself skips to the asked part of the stream
                 return new WebResourceResponse(mime, null, 206, "Partial Content", h, in);
             }
-        } catch (Exception | OutOfMemoryError | Job.Cancelled e) {
+        } catch (Exception | OutOfMemoryError e) {
             Log.w("ClipIt", "couldn't serve " + u, e);
         }
         return none();
@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject m = Media.get(MainActivity.this, id);
                     if (m.optBoolean("hasA")) Media.preview(MainActivity.this, id);
-                } catch (Exception | OutOfMemoryError | Job.Cancelled e) {
+                } catch (Exception | OutOfMemoryError e) {
                     Log.w("ClipIt", "prepare " + id, e);
                     ok = false;
                 }
