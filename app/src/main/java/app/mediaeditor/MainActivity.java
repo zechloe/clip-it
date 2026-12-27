@@ -342,7 +342,14 @@ public class MainActivity extends Activity {
                 if (l.isEmpty()) return false;
                 Intent s = l.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, l.get(0))
                         : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, l);
-                s.setType(Store.mime(name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                String type = Store.mime(name);
+                for (Uri u : l) { // a mix of kinds is shared as the widest type that fits them all
+                    String t = getContentResolver().getType(u);
+                    if (t == null || t.equals(type) || type.equals("*/*")) continue;
+                    String major = type.substring(0, type.indexOf('/') + 1);
+                    type = t.startsWith(major) ? major + "*" : "*/*";
+                }
+                s.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 ClipData c = ClipData.newRawUri(name, l.get(0));
                 for (int i = 1; i < l.size(); i++) c.addItem(new ClipData.Item(l.get(i)));
                 s.setClipData(c);

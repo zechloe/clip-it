@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--bg:#131315;--card:#202024;--well:#2b2b2f;--line:#39393d;--soft:#34343a;--edge:#56565a;--ink:#f5f0ea;--white:#fff;--sub:#a8a49c;--acc:#e2cb8f;--on:#17171a;--add:#c9c6c1;--onadd:#17171a;--tan:#cdc9c2;--font:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+:root{color-scheme:dark;--home:#fa0f00;--onhome:#fff;--pop:#fa0f00;--onpop:#fff;--bg:#131315;--card:#202024;--well:#2b2b2f;--line:#39393d;--soft:#34343a;--edge:#56565a;--ink:#f5f0ea;--white:#fff;--sub:#a8a49c;--acc:#e2cb8f;--on:#17171a;--add:#c9c6c1;--onadd:#17171a;--tan:#cdc9c2;--font:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -25,9 +25,9 @@ h2{font-size:19px;font-weight:800;margin:22px 4px 0}
 .search input{flex:1;background:none;border:0;outline:0;font-size:17px;user-select:text}
 .hub{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .hub button{background:var(--card);border-radius:22px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;font-weight:800;font-size:17px;color:#fff;min-height:152px}
-.hub button.main{background:var(--acc);color:var(--on)}
+.hub button.main{background:var(--home);color:var(--onhome)}
 .art{fill:none;stroke:var(--ink);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}.art .t{stroke:var(--tan)}
-.main .art,.main .art .t{stroke:var(--on)}
+.main .art,.main .art .t{stroke:var(--onhome)}
 .seg{display:flex;background:var(--well);border-radius:24px;padding:4px;margin-top:8px}
 .seg button{flex:1;text-align:center;min-height:42px;border-radius:20px;font-size:15px;font-weight:700;color:var(--sub)}
 .seg button.on{background:var(--acc);color:var(--on)}
@@ -45,7 +45,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:40px}
 #cv{outline:1px solid #ffffff55;outline-offset:-1px;touch-action:none;max-width:100%;max-height:100%}
 .ctl{flex:none;display:flex;align-items:center;padding:4px 8px;gap:4px}
 .ctl .time{flex:1;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-.ctl .play{width:52px;height:52px;border-radius:50%;background:var(--acc);color:var(--on)}
+.ctl .play{width:52px;height:52px;border-radius:50%;background:var(--pop);color:var(--onpop)}
 .ctl .r{flex:1;display:flex;justify-content:flex-end}
 #tl{flex:none;display:block;width:100%;touch-action:none;background:var(--card)}
 .audio #tl{flex:1;min-height:180px}
@@ -72,9 +72,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:40px}
 .ver{color:var(--sub);text-align:center;font-size:14px;margin-top:22px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-.art.traced{fill:var(--ink);stroke:none}.main .art.traced{fill:var(--on)}
+.art.traced{fill:var(--ink);stroke:none}.main .art.traced{fill:var(--onhome)}
 
-.art .pen,.art .box{fill:none;stroke:var(--ink);stroke-width:2}.art .box{stroke-width:3.2}.main .art .pen,.main .art .box{stroke:var(--on)}
+.art .pen,.art .box{fill:none;stroke:var(--ink);stroke-width:2}.art .box{stroke-width:3.2}.main .art .pen,.main .art .box{stroke:var(--onhome)}
 .chips{align-items:center}.sw.multi{border:0;border-radius:8px;background:none;display:flex;align-items:center;justify-content:center;position:relative}
 .sw.multi input{position:absolute;inset:0;opacity:0}
 #home-h{position:relative;top:5px}
@@ -100,3 +100,12 @@ input[type=range]{width:100%;accent-color:var(--acc);height:40px}
 .guide button{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;font-size:12px;font-weight:700;line-height:1.2;padding:10px 2px;border-radius:14px}
 #pop .ph{padding:8px 14px 4px;font-size:14px;color:var(--sub)}
 #gq{width:100%}
+/* selecting several */
+.mark{width:26px;height:26px;border-radius:50%;border:2px solid var(--edge);display:flex;align-items:center;justify-content:center;flex:none}
+.mark.on{background:var(--pop);border-color:var(--pop);color:var(--onpop)}
+#popshade.open{pointer-events:none;background:none}
+.selbtn{background:var(--card);border-radius:50%}
+/* the held row's highlight is as wide as its card, clear of the check mark */
+.card.list .row.held{position:relative;outline:0}
+.card.list .row.held::after{content:'';position:absolute;inset:0 -16px;border:2px solid var(--acc);border-radius:20px;pointer-events:none}
+.card.list .row.held:first-child::after{top:-2px}.card.list .row.held:last-child::after{bottom:-2px}

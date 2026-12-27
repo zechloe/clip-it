@@ -108,3 +108,33 @@ function emptyOld(){const old=p=>p.trashed&&Date.now()-p.trashed>=30*DAY;D.trash
 /* Back from the finished screen returns to where you were, not to the save options */
 A.back=()=>{if(cur==='job'&&job&&job.state!=='run'){while(['options','pick','job'].includes(hist.at(-1)))hist.pop();cur=hist.pop()||'home';job=null;return draw()}back4()};
 
+
+/* ---------- Selecting several, as in Trip Planning: press and hold checks the item and opens its menu,
+   tapping others adds them, and the icon turns into a check. ---------- */
+let SEL=null;
+function mark(on){return `<span class="mark">${on?ico('check',17):''}</span>`.replace('class="mark"',on?'class="mark on"':'class="mark"')}
+const selRows=()=>[...document.querySelectorAll('#view [data-hold]')];
+function paintSel(){if(SEL&&(SEL.at!==cur||!SEL.keys.size)){SEL=null;popClose()}$('#popshade').classList.toggle('open',!!SEL);if(!SEL)return;
+ for(const el of selRows()){const on=SEL.keys.has(el.dataset.hold);el.firstElementChild.outerHTML=mark(on);el.lastElementChild.tagName==='svg'&&el.lastElementChild.remove();el.setAttribute('aria-pressed',on)}
+ const files=[...SEL.keys].every(k=>k.startsWith('file|'));
+ $('#top').innerHTML=`<button class="ib" data-sel="x" aria-label="Stop Selecting"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h1>${SEL.keys.size} Selected</h1>${files?`<button class="ib selbtn" data-sel="share" aria-label="Share">${sym('share',22)}</button>`:''}<button class="ib selbtn" data-sel="del" aria-label="Delete">${sym('bin',22)}</button>`}
+const plainDraw=draw;
+draw=(...a)=>{plainDraw(...a);paintSel()};
+const listDraw=()=>{$('#fl')&&paintSel()};
+document.addEventListener('input',e=>{if(e.target.id==='fq'&&SEL)listDraw()});
+function endSel(){if(!SEL)return;SEL=null;popClose();draw()}
+function toggleSel(k){popClose();SEL.keys.has(k)?SEL.keys.delete(k):SEL.keys.add(k);SEL.keys.size?draw():endSel()}
+function shareSel(){const ids=[...SEL.keys].map(k=>k.split('|')[1]);endSel();A.shareMany(ids)}
+function delSel(){const ids=[...SEL.keys].map(k=>k.split('|'));SEL=null;popClose();
+ for(const[k,id]of ids){const L=k==='file'?D.saved:D.projects,i=L.findIndex(x=>x.id===id);if(i<0)continue;const x=L.splice(i,1)[0];D.trash.unshift(k==='file'?{...x,file:true}:x)}
+ save();draw();toast(`${ids.length} moved to Trash`)}
+const hold0=holdMenu;
+holdMenu=el=>{const k=el.dataset.hold;if(SEL){held=true;return toggleSel(k)}
+ SEL={keys:new Set([k]),at:cur};paintSel();const now=selRows().find(e=>e.dataset.hold===k);hold0(now)};
+document.addEventListener('click',e=>{if(!SEL)return;const stop=()=>{e.preventDefault();e.stopPropagation()};
+ const s=e.target.closest('[data-sel]');if(s){stop();return s.dataset.sel==='x'?endSel():s.dataset.sel==='share'?shareSel():delSel()}
+ if(e.target.closest('#sheet,#shade'))return;
+ /* a menu choice acts on the one item and ends selecting */
+ if(e.target.closest('#pop')){if(e.target.closest('[data-pop]')){SEL=null;draw()}return}
+ stop();const r=e.target.closest('#view [data-hold]');r?toggleSel(r.dataset.hold):endSel()},true);
+$('#view').addEventListener('scroll',()=>{SEL&&popClose()});

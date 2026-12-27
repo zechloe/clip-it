@@ -37,18 +37,22 @@ const BGS={coal:['#131315','Charcoal'],berry:['#0f131a','Blueberry Black'],black
 const CARDS={coal:['#202024','Slate'],berry:['#1a212d','Blueberry'],gray:['#262626','Gray']};
 const MAINS={butter:['#e2cb8f','Butter'],cream:['#eadfcb','Cream'],stone:['#c9c6c1','Stone'],red:[RED,'Clip It Red']};
 const ADDS={stone:['#c9c6c1','Stone'],blue:['#a3b6d0','Powder Blue'],cream:['#eadfcb','Cream'],red:[RED,'Clip It Red']};
-const PALS={'Butter and Slate':['coal','coal','butter','stone'],'Blueberry and Cream':['berry','berry','cream','blue'],'Clip It Red':['coal','coal','red','stone'],'Plain and Quiet':['black','gray','stone','cream']};
-const SETS={bg:BGS,card:CARDS,acc:MAINS,add:ADDS};
+/* background, cards, home buttons, main buttons, play and selected, accent */
+const PALS={'Butter and Slate':['coal','coal','butter','butter','butter','stone'],'Blueberry and Cream':['berry','berry','cream','cream','cream','blue'],'Clip It Red':['coal','coal','red','stone','red','stone'],'Plain and Quiet':['black','gray','stone','stone','stone','cream']};
+const LOOK=['bg','card','home','acc','pop','add'];
+const SETS={bg:BGS,card:CARDS,home:MAINS,acc:MAINS,pop:MAINS,add:ADDS};
 const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
-function look(){const l=D.look,bg=BGS[l.bg][0],card=CARDS[l.card][0],acc=MAINS[l.acc][0],add=ADDS[l.add][0],w='#ffffff',dark=mix(bg,'#000000',.2),tint=acc===RED?MAINS.stone[0]:acc;
- const P={bg,card,acc,add,on:acc===RED?w:dark,onadd:add===RED?w:dark,well:mix(card,w,.06),soft:mix(card,w,.13),line:mix(card,w,.14),edge:mix(card,w,.33),sub:mix(mix(w,tint,.3),card,.34),tan:mix(add,w,.12),ink:mix(w,tint,.12)};
+function look(){const l=D.look,bg=BGS[l.bg][0],card=CARDS[l.card][0],acc=MAINS[l.acc][0],add=ADDS[l.add][0],home=MAINS[l.home][0],pop=MAINS[l.pop][0],w='#ffffff',dark=mix(bg,'#000000',.2),tint=acc===RED?MAINS.stone[0]:acc;
+ const P={bg,card,acc,add,home,pop,onhome:home===RED?w:dark,onpop:pop===RED?w:dark,on:acc===RED?w:dark,onadd:add===RED?w:dark,well:mix(card,w,.06),soft:mix(card,w,.13),line:mix(card,w,.14),edge:mix(card,w,.33),sub:mix(mix(w,tint,.3),card,.34),tan:mix(add,w,.12),ink:mix(w,tint,.12)};
  for(const k in P)document.documentElement.style.setProperty('--'+k,P[k]);}
-const palNow=()=>Object.entries(PALS).find(([,p])=>p.join()===[D.look.bg,D.look.card,D.look.acc,D.look.add].join())?.[0]||'My Own Mix';
+const palNow=()=>Object.entries(PALS).find(([,p])=>p.join()===LOOK.map(k=>D.look[k]).join())?.[0]||'My Own Mix';
 
 /* ---------- Saved data ---------- */
-const fresh=()=>({look:{bg:'coal',card:'coal',acc:'red',add:'stone'},projects:[],trash:[],saved:[],vq:{res:1080,fps:30},aq:{fmt:'MP3',rate:320}});
+const fresh=()=>({look:{bg:'coal',card:'coal',home:'red',acc:'stone',pop:'red',add:'stone'},projects:[],trash:[],saved:[],vq:{res:1080,fps:30},aq:{fmt:'MP3',rate:320}});
 let D=fresh();try{const s=JSON.parse(N.load());if(s&&s.look)D=s}catch(e){}
 const save=()=>{D.trash.forEach(t=>t.trashed||=Date.now());N.save(JSON.stringify(D))};
+/* red only on the home buttons, play and selected items */
+if(!D.look.home){const a=D.look.acc;D.look={...D.look,home:a,pop:a,acc:a==='red'?'stone':a};save()}
 const TEST={fail:false,empty:false};
 
 /* ---------- Media ---------- */
@@ -154,7 +158,7 @@ function back(){stop();if(cur==='edit'&&(pick||sel)){pick=null;sel=null;return d
 const head=(title,right='')=>`<button class="ib" data-a="back" aria-label="Back">${ico('back')}</button><h1>${esc(title)}</h1>${right}`;
 const rows=l=>`<div class="card list">${l}</div>`;
 const row=(t,s,a,v,i)=>`<button class="row" data-a="${a}" data-v="${v??''}">${i?ico(i,26):''}<span class="g"><b>${esc(t)}</b>${s?`<span class="sub">${esc(s)}</span>`:''}</span>${ico('chev',18)}</button>`;
-const TILES=[['Edit Video','editv','new','video'],['Edit Audio','edita','new','audio'],['Convert','convert','new','convert'],['Extract Audio','extract','new','extract'],['Projects','proj','go','projects'],['Saved Files','saved','go','saved']];
+const TILES=[['Convert','convert','new','convert'],['Extract Audio','extract','new','extract'],['Edit Video','editv','new','video'],['Edit Audio','edita','new','audio'],['Projects','proj','go','projects'],['Saved Files','saved','go','saved']];
 function homeRes(){const q=Q.toLowerCase().replace(/[^a-z0-9]/g,'');
  if(!q)return`<div class="hub">${TILES.map(([l,k,a,v])=>`<button class="${v==='convert'?'main':''}" data-a="${a}" data-v="${v}">${art(k)}<span>${l}</span></button>`).join('')}</div>`;
  const hit=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'').includes(q);
@@ -165,7 +169,7 @@ const V={
  projects:()=>{const l=TEST.empty?[]:D.projects;return{top:head('Projects'),html:l.length?l.map(p=>`<div class="card list"><div class="row">${ico(p.k==='audio'?'music':'photo',26)}<button class="g" data-a="openProj" data-v="${p.id}"><b>${esc(p.name)}</b><span class="sub">${p.k==='audio'?'Audio':'Video'} · Unfinished</span></button><button class="ib" data-a="delProj" data-v="${p.id}" aria-label="Delete">${ico('bin')}</button></div></div>`).join(''):'<p class="empty">No unfinished projects.</p>'}},
  saved:()=>{const l=TEST.empty?[]:D.saved;return{top:head('Saved Files'),html:l.length?rows(l.map(f=>row(f.n,f.info,'file',f.id,f.k==='audio'?'music':'photo')).join('')):'<p class="empty">No saved files yet.</p>'}},
  settings:()=>({top:head('Settings'),html:`<h2 style="margin-top:4px">App</h2>${rows(row('Appearance',palNow(),'go','look')+row('Phone Permissions','','go','perms'))}${rows(row('Trash',D.trash.length+(D.trash.length===1?' item':' items'),'go','trash'))}<h2>Help</h2>${rows(row('How It Works','','go','help'))}<div class="ver">Clip It 1.0.0</div>`}),
- look:()=>({top:head('Appearance'),html:`<h2 style="margin-top:4px">Palettes</h2><div class="pals">${Object.entries(PALS).map(([n,p])=>`<button class="${n===palNow()?'on':''}" style="background:${BGS[p[0]][0]}" data-a="pal" data-v="${n}"><span style="background:${CARDS[p[1]][0]}">${n}</span><i style="background:${MAINS[p[2]][0]}"></i><i style="background:${ADDS[p[3]][0]}"></i></button>`).join('')}</div>${[['Background','bg'],['Cards','card'],['Main Buttons','acc'],['Accent Buttons','add']].map(([t,k])=>{const c=SETS[k][D.look[k]];return`<div class="card"><b>${t}</b><div class="pk"><button class="ib" data-a="lk" data-v="${k},-1" aria-label="Previous">${ico('back',20)}</button><div class="sq" style="background:${c[0]}"></div><button class="ib" data-a="lk" data-v="${k},1" aria-label="Next">${ico('chev',20)}</button></div><div class="sub center">${c[1]}</div></div>`}).join('')}`}),
+ look:()=>({top:head('Appearance'),html:`<h2 style="margin-top:4px">Palettes</h2><div class="pals">${Object.entries(PALS).map(([n,p])=>`<button class="${n===palNow()?'on':''}" style="background:${BGS[p[0]][0]}" data-a="pal" data-v="${n}"><span style="background:${CARDS[p[1]][0]}">${n}</span><i style="background:${MAINS[p[2]][0]}"></i><i style="background:${MAINS[p[3]][0]}"></i><i style="background:${ADDS[p[5]][0]}"></i></button>`).join('')}</div>${[['Background','bg'],['Cards','card'],['Home Buttons','home'],['Main Buttons','acc'],['Play and Selected','pop'],['Accent Buttons','add']].map(([t,k])=>{const c=SETS[k][D.look[k]];return`<div class="card"><b>${t}</b><div class="pk"><button class="ib" data-a="lk" data-v="${k},-1" aria-label="Previous">${ico('back',20)}</button><div class="sq" style="background:${c[0]}"></div><button class="ib" data-a="lk" data-v="${k},1" aria-label="Next">${ico('chev',20)}</button></div><div class="sub center">${c[1]}</div></div>`}).join('')}`}),
  help:()=>({top:head('How It Works'),html:[['Audio','Drag to scroll. Tap Select, then drag the two round handles or tap a time to type it.'],['Video','Tap a clip for its tools. Drag text on the picture to move it.'],['Convert','Turns a video into an MP3 or WAV.'],['Extract Audio','Saves the original sound as M4A. Fast, no quality loss.'],['Fades','Drag the small dot at the start or end of a clip inward. For video, tap the clip first. Tap Fade to type an exact length.'],['Saving','Always a new file. Your original is never changed.']].map(([a,b])=>`<h2>${a}</h2><div class="card">${b}</div>`).join('')}),
  trash:()=>({top:head('Trash'),html:D.trash.length?'<div class="sub center">Items delete themselves after 30 days.</div>'+rows(D.trash.map(p=>`<div class="row"><span class="g"><b>${esc(p.file?p.n:p.name)}</b><span class="sub">${p.file?'Saved File':'Project'} · ${daysLeft(p)}</span></span><button class="btn o" style="width:auto;margin:0;min-height:42px" data-a="restore" data-v="${p.id}">Restore</button></div>`).join('')):'<p class="empty">The Trash is empty.</p>'}),
  edit:()=>editor(),
@@ -226,7 +230,7 @@ const A={
  back,go:v=>go(v),shut,
  new:v=>chooser(v),
  addA:()=>chooser('addA'),addV:()=>chooser('addV'),music:()=>chooser('music'),
- pal:v=>{const p=PALS[v];D.look={bg:p[0],card:p[1],acc:p[2],add:p[3]};look();save();draw()},
+ pal:v=>{const p=PALS[v];D.look=Object.fromEntries(LOOK.map((k,i)=>[k,p[i]]));look();save();draw()},
  lk:v=>{const[k,n]=v.split(','),K=Object.keys(SETS[k]);D.look[k]=K[(K.indexOf(D.look[k])+ +n+K.length)%K.length];look();save();draw()},
  openProj:v=>{P=D.projects.find(p=>p.id===v);open()},
  delProj:v=>{const i=D.projects.findIndex(p=>p.id===v);D.trash.unshift(D.projects.splice(i,1)[0]);save();draw();toast('Moved to Trash')},

@@ -174,6 +174,7 @@ const fileOf=id=>D.saved.find(f=>f.id===id);
 const cantFind=()=>toast('That file can’t be found');
 A.openFile=id=>{shut();const f=fileOf(id);if(!f||!N.open(f.uri,f.n))cantFind()};
 A.share=id=>{shut();const f=fileOf(id),l=f?[f]:job?.results||[];if(!l.length||!N.share(JSON.stringify(l.map(x=>x.uri)),l[0].n))cantFind()};
+A.shareMany=ids=>{const l=ids.map(fileOf).filter(Boolean);if(!l.length||!N.share(JSON.stringify(l.map(x=>x.uri)),l[0].n))cantFind()};
 A.jobOpen=()=>{const r=job?.results||[];if(r.length===1){if(!N.open(r[0].uri,r[0].n))cantFind();return}hist=[];cur='home';job=null;draw();go('saved')};
 A.fRename=id=>{const f=fileOf(id),dot=f.n.lastIndexOf('.');ask('Name',f.n.slice(0,dot),n=>{const name=Store_clean(n)+f.n.slice(dot);if(!n.trim()||name===f.n)return;const got=N.rename(f.uri,name);if(!got)return toast('Couldn’t rename it');f.n=got;save();draw()})};
 A.still=()=>{const res=Math.min(2160,VID[clipAt(T).c.src].res),{W,H,w,h}=sizeFor(res),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.scale(w/W,h/H);drawFrame(x,W,H,false);
@@ -202,6 +203,7 @@ window.nativePerms=fromAsk=>{const p=perms(),missing=asked&&(asked==='all'?!(p.m
 
 /* ---------- The phone's Back button, leaving and returning ---------- */
 window.nativeBack=()=>{if(!$('#pop').hidden){popClose();return true}if(!$('#sheet').hidden){shut();draw();return true}
+ if(SEL){endSel();return true}
  if(cur==='home'||cur==='hello')return false;
  if(cur==='job'&&job?.state==='run'){stop();hist=[];cur='home';draw();return true}
  if(cur==='edit'&&!pick&&!sel){if(menu){A.up();return true}A.leave();return true}
