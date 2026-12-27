@@ -122,7 +122,7 @@ function videoPlan(a,b,res,fps){const{W,H,w,h}=sizeFor(res),seg=[];
  for(const t of P.texts.filter(inside))layers.push({...span(t),png:layer(w,h,W,(x,k)=>drawText(x,t,W,H,k))});
  if(P.wm&&IMGS[P.wm.src])layers.push({from:0,to:b-a,png:layer(w,h,W,x=>drawWm(x,W,H))});
  const pips=over.filter(q=>q.type==='pip').map(q=>({id:q.src,...span(q),skip:(q.skip||0)+Math.max(0,a-q.a),x:q.x,y:q.y,w:q.w}));
- return{w,h,fps,dur:b-a,bg:P.bg||'#000000',bitrate:videoRate(res,fps,b-a),seg,pips,layers,audio:audioPlan(a,b)}}
+ return{w,h,fps,dur:b-a,bg:P.bg||'#000000',bitrate:videoRate(res,fps,b-a),max:D.tgt>0?Math.round(D.tgt*1e6):0,seg,pips,layers,audio:audioPlan(a,b)}}
 
 /* ---------- Saving ---------- */
 const convert0=convertSheet,extract0=extractPage,parts0=partsExport;
