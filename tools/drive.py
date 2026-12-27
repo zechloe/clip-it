@@ -411,6 +411,19 @@ def _():
     wait(p, "cur==='edit'&&!busyOpening", 40)
     check("shared file opens", True)
 
+@step("open with")
+def _():
+    home()
+    listed = sh("cmd package query-activities --brief -a android.intent.action.VIEW -t video/mp4 -d content://media/external/video/media/1")
+    check("listed under Open with for videos", A in listed, listed)
+    listed = sh("cmd package query-activities --brief -a android.intent.action.VIEW -t audio/mpeg -d content://media/external/audio/media/1")
+    check("listed under Open with for songs", A in listed, listed)
+    q = sh("content query --uri content://media/external/audio/media --projection _id:_display_name | grep picked | head -1")
+    i = q.split("_id=")[1].split(",")[0]
+    sh("am start -n %s/.MainActivity -a android.intent.action.VIEW -t audio/mp4 --grant-read-uri-permission -d content://media/external/audio/media/%s" % (A, i))
+    wait(p, "cur==='edit'&&!busyOpening", 40)
+    check("Open with opens the file", p.js("P.name.startsWith('picked')"), p.js("P.name"))
+
 @step("screens")
 def _():
     home()
@@ -422,12 +435,17 @@ def _():
 def _():
     global p
     before = p.js("[D.projects.length,D.saved.length]")
+    copies = lambda: sh("run-as %s ls files/imports" % A).split()
+    used = copies()
+    sh("run-as %s touch files/imports/1_leftover.m4a" % A)
+    check("a shared file has a copy", len(used) >= 1 and "1_leftover.m4a" in copies(), copies())
     sh("am force-stop " + A)
     sh("am start -W -n %s/.MainActivity" % A)
     time.sleep(5)
     p = Page()
     after = p.js("[D.projects.length,D.saved.length]")
     check("projects and saved files are kept", before == after, (before, after))
+    check("leftover copy removed, used copies kept", sorted(copies()) == sorted(used), (used, copies()))
     p.js("A.openProj(D.projects.find(x=>x.k==='video').id);1")
     wait(p, "cur==='edit'&&!busyOpening", 60)
     check("project reopens", True)

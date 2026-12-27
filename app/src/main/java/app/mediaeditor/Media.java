@@ -407,6 +407,29 @@ final class Media {
         return Uri.fromFile(to);
     }
 
+    /**
+     * Removes the app's own copies of shared files that no project or Trash item uses any more.
+     * Originals are never touched. If the saved list can't be read, nothing is removed.
+     */
+    static void tidy(Context c) {
+        File[] copies = new File(c.getFilesDir(), "imports").listFiles();
+        if (copies == null || copies.length == 0) return;
+        try {
+            String state = new String(Files.readAllBytes(new File(c.getFilesDir(), "state.json").toPath()), StandardCharsets.UTF_8);
+            new JSONObject(state); // stop here if it is damaged
+            java.util.HashSet<String> used = new java.util.HashSet<>();
+            java.util.regex.Matcher id = java.util.regex.Pattern.compile("m[0-9a-f]{10}").matcher(state);
+            while (id.find()) {
+                JSONObject m = all(c).optJSONObject(id.group());
+                if (m != null) used.add(String.valueOf(Uri.parse(m.optString("uri")).getLastPathSegment()));
+            }
+            for (File f : copies)
+                if (!used.contains(f.getName()) && !f.delete()) android.util.Log.w("ClipIt", "copy not removed");
+        } catch (IOException | JSONException e) {
+            android.util.Log.w("ClipIt", "tidy skipped", e);
+        }
+    }
+
     static InputStream stream(Context c, Uri uri) throws IOException {
         if ("file".equals(uri.getScheme())) return new FileInputStream(uri.getPath());
         android.content.res.AssetFileDescriptor d = c.getContentResolver().openAssetFileDescriptor(uri, "r");

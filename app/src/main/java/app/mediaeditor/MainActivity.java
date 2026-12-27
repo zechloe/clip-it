@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private MediaRecorder recorder;
     private File recording;
     private boolean ready;
+    private static boolean tidied;
     private final List<Uri> shared = new ArrayList<>();
 
     @Override
@@ -116,6 +117,9 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl(HOME + "index.html");
+        // once per start of the app, before anything new comes in
+        if (!tidied && !ExportService.busy()) Media.tidy(this);
+        tidied = true;
         if (b == null) take(getIntent());
     }
 
