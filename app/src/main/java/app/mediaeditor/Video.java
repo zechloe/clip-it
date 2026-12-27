@@ -42,22 +42,20 @@ final class Video {
             long limit = plan.optLong("max");
             if (limit <= 0) {
                 job.part(start, 0.97 - start);
-                picture(c, plan, picture, plan.getInt("bitrate"), 1, job);
+                picture(c, plan, picture, plan.getInt("bitrate"), job);
             } else {
-                // a "Smaller File" size: phones often overshoot the asked rate, so check and make it again if needed
+                // "Smaller File": phones often overshoot the asked rate, so check and make it again if needed. The resolution is never changed.
                 long room = (long) ((limit - (hasSound ? sound.length() : 0)) * 0.97);
                 int rate = plan.getInt("bitrate");
-                double scale = 1;
-                for (int go = 0; go < 4; go++) {
+                for (int go = 0; go < 3; go++) {
                     job.part(start, (0.97 - start) / 2);
                     picture.delete();
-                    picture(c, plan, picture, rate, scale, job);
+                    picture(c, plan, picture, rate, job);
                     long got = picture.length();
                     if (got <= room) break;
                     start += (0.97 - start) / 2;
                     double over = (double) Math.max(1, room) / got;
                     rate = (int) Math.max(80000, rate * over * 0.9);
-                    if (go > 0) scale *= Math.max(0.5, Math.sqrt(over));
                 }
             }
             job.part(0.97, 0.03);
@@ -118,9 +116,9 @@ final class Video {
         }
     }
 
-    private static void picture(Context c, JSONObject plan, File out, int rate, double scale, Job job) throws Exception {
+    private static void picture(Context c, JSONObject plan, File out, int rate, Job job) throws Exception {
         int fps = plan.getInt("fps");
-        int[] s = size((int) Math.round(plan.getInt("w") * scale / 2) * 2, (int) Math.round(plan.getInt("h") * scale / 2) * 2, fps);
+        int[] s = size(plan.getInt("w"), plan.getInt("h"), fps);
         int w = s[0], h = s[1];
         double dur = plan.getDouble("dur");
         int bg = (int) Long.parseLong(plan.optString("bg", "#000000").substring(1), 16);

@@ -71,6 +71,10 @@ final class Media {
         JSONObject m = new JSONObject();
         String id = "m" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         m.put("id", id).put("uri", uri.toString()).put("n", n);
+        try (android.content.res.AssetFileDescriptor d = c.getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (d != null && d.getLength() > 0) m.put("bytes", d.getLength());
+        } catch (Exception ignored) {
+        }
         String mime = c.getContentResolver().getType(uri);
         if (mime == null) mime = guess(n);
         if (mime.startsWith("image/")) {

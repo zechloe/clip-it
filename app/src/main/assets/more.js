@@ -233,8 +233,7 @@ Object.assign(A,{
  convertSel:()=>{const ids=[...document.querySelectorAll('[data-a=pickC].on')].map(b=>b.dataset.v);if(!ids.length)return toast('Choose at least one');shut();if(ids.length===1)return convertSheet(ids[0]);
   X={k:'audio',dur:ids.reduce((a,i)=>a+VID[i].dur,0),title:`Convert ${ids.length} Videos`,btn:'Convert',name:ids.length+' files',verb:'Converting',names:ids.map(i=>VID[i].n.replace(/\.\w+$/,''))};exportSheet()},
  /* export */
- tgt:v=>{D.tgt=+v;save();exportSheet()},
- tgtOwn:()=>ask('Largest File Size in MB',D.tgt||20,v=>{const n=+v.replace(',','.');if(n>0)D.tgt=n;save();exportSheet()}),
+ small:v=>{D.small=+v;save();exportSheet()},
  meta:()=>{const m=P?.meta||{};sheet(`<h3>Song Details</h3><div class="lab">Title</div><input class="line" id="mt" value="${esc(m.title||'')}" aria-label="Title"><div class="lab">Artist</div><input class="line" id="ma" value="${esc(m.artist||'')}" aria-label="Artist"><div class="lab">Cover</div><input class="line" type="file" accept="image/*" id="mc" aria-label="Cover picture"><button class="btn" id="ok">Done</button>`);$('#ok').onclick=()=>{if(P)P.meta={title:$('#mt').value,artist:$('#ma').value};save();exportSheet()}},
  export:()=>{X={k:P.k,dur:total(),title:'Export',btn:'Export',name:P.name+' (edited)',verb:'Saving'};exportSheet()},
  /* saved files */
@@ -255,8 +254,8 @@ function exportSheet(){const q=D.vq,dur=X.dur;
  if(X.k==='audio'){sheet(`<h3>${X.title}</h3>${audioQ(dur)}${D.aq.fmt!=='WAV'&&!X.names&&P?.k==='audio'?'<button class="btn o" data-a="meta">Song Details</button>':''}<button class="btn" data-a="doExport">${X.btn}</button>`);return}
  const top=Math.max(...P.clips.map(c=>VID[c.src].res)),tf=Math.max(...P.clips.map(c=>VID[c.src].fps)),max=RES.find(r=>r>=top)||2160;
  const res=Math.min(q.res,max),fps=Math.min(q.fps,tf>30?60:30);X.res=res;X.fps=fps;
- const full=dur*(VBR[res]*(fps===60?1.5:fps===24?.85:1)+192000)/8,t=D.tgt||0,size=t?Math.min(full,t*1e6):full;
- sheet(`<h3>${X.title}</h3><div class="lab">Resolution</div>${seg('res',res,RES.map(r=>[r,RN[r],r>max]))}<div class="lab">Frame Rate</div>${seg('fps',fps,[24,30,60].map(f=>[f,f,f>30&&tf<60]))}<div class="lab">${ico('compress',18)} Smaller File (MB)</div>${seg('tgt',[0,10,25,50].includes(t)?t:-1,[[0,'Off'],[10,'10'],[25,'25'],[50,'50']])}<button class="btn o" data-a="tgtOwn">${[0,10,25,50].includes(t)?'Type a Size':'Up to '+t+' MB'}</button><div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div><button class="btn" data-a="doExport">${X.btn}</button>`)}
+ const size=dur*(videoRate(res,fps)+192000)/8;
+ sheet(`<h3>${X.title}</h3><div class="lab">Resolution</div>${seg('res',res,RES.map(r=>[r,RN[r],r>max]))}<div class="lab">Frame Rate</div>${seg('fps',fps,[24,30,60].map(f=>[f,f,f>30&&tf<60]))}<div class="lab">${ico('compress',18)} Smaller File</div>${seg('small',D.small?1:0,[[0,'Off'],[1,'On']])}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div><button class="btn" data-a="doExport">${X.btn}</button>`)}
 
 /* ---------- Screens ---------- */
 const help0=V.help;

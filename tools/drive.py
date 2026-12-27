@@ -262,11 +262,14 @@ def _():
     p.js("sel={a:1,b:3};A.expSel();1")
     n = save("video part", 600)
     check("video part", abs(seconds(pull("Movies", n[0])[1]) - 2) < 0.2, n)
-    p.js("sel=null;D.tgt=1;D.vq={res:720,fps:24};A.export();1")
+    p.js("sel=null;D.vq={res:720,fps:24};A.export();A.small('1');1")
+    shot("26-smaller-file")
+    expect = p.js("total()*(videoRate(720,24)+192000)/8")
     n = save("smaller video", 600)
     path, info = pull("Movies", n[0])
-    check("smaller file", int(info["format"]["size"]) < 1_700_000, info["format"]["size"])
-    p.js("D.tgt=0;1")
+    v = stream(info, "video")
+    check("smaller file", int(info["format"]["size"]) < expect * 1.3 and min(v["width"], v["height"]) == 720, (info["format"]["size"], expect, v["width"], v["height"]))
+    p.js("D.small=0;1")
 
 @step("convert and extract")
 def _():

@@ -10,7 +10,7 @@ android {
         applicationId "app.mediaeditor"
         minSdk 29
         targetSdk 35
-        versionName "1.0.0"
+        versionName "1.0.1"
         versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())
     }
     signingConfigs {

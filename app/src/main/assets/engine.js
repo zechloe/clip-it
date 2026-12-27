@@ -16,7 +16,7 @@ async function load1(id){const m=meta(id);if(!m)throw new Error('gone');
  if(m.k==='video'){const el=document.createElement('video');el.preload='auto';el.playsInline=true;el.muted=true;
   await new Promise((ok,no)=>{el.onloadeddata=ok;el.onerror=no;setTimeout(()=>no(new Error('slow')),20000);el.src='/m/'+id;el.load()});
   el.onseeked=()=>{if(!playing)paint()};el.onloadeddata=null;
-  const v=VID[id]={id,n:m.n,dur:m.dur,res:Math.min(m.w,m.h),fps:m.fps||30,el,real:1};
+  const v=VID[id]={id,n:m.n,dur:m.dur,res:Math.min(m.w,m.h),fps:m.fps||30,br:m.bytes?m.bytes*8/m.dur:0,el,real:1};
   picture('/thumb/'+id).then(i=>{v.thumb=i;paint()},()=>{});el.currentTime=Math.min(.05,m.dur/2)}}
 const sourcesOf=p=>[...new Set([...p.clips.map(c=>c.src),p.music?.src,...(p.over||[]).map(q=>q.src),p.wm?.src].filter(x=>x&&x!=='sil'))];
 function cantOpen(text){$('#toast').classList.remove('on');sheet(`<h3>Couldn’t Open This File</h3><p>${text}</p><button class="btn" data-a="shut">Close</button>`)}
@@ -113,7 +113,11 @@ function audioPlan(a,b){const list=place(),tracks=[];
 /* draws something at the saved size, on an otherwise see-through picture */
 function layer(w,h,W,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),k=w/W;x.scale(k,k);draw(x,k);return c.toDataURL('image/png')}
 function sizeFor(res){const[W,H]=frameSize(),k=res/Math.min(W,H);return{W,H,w:Math.round(W*k/2)*2,h:Math.round(H*k/2)*2}}
-function videoRate(res,fps,dur){let v=VBR[res]*(fps===60?1.5:fps===24?.85:1);if(D.tgt>0)v=Math.min(v,D.tgt*8e6/dur-192000);return Math.round(Math.max(150000,v))}
+/* "Smaller File": the lowest rate that should still look good, never above what the videos already use */
+const SMALL={480:1.2e6,720:2.5e6,1080:4e6,1440:7e6,2160:1.5e7};
+function videoRate(res,fps){const f=fps===60?1.5:fps===24?.85:1;if(!D.small)return Math.round(VBR[res]*f);
+ const own=P.clips.map(c=>VID[c.src]).filter(v=>v&&!v.photo),known=own.length&&own.every(v=>v.br);
+ return Math.round(Math.max(150000,Math.min(SMALL[res]*f,known?Math.max(...own.map(v=>v.br))-128000:Infinity)))}
 function videoPlan(a,b,res,fps){const{W,H,w,h}=sizeFor(res),seg=[];
  for(const o of place()){const s=slice(o,a,b);if(!s)continue;const c=o.c;
   seg.push({id:c.src,at:s.lo-a,len:s.hi-s.lo,in:s.in,out:s.out,speed:s.sp,rev:!!c.rev,still:!!c.still,stillAt:c.at||0,rot:c.rot||0,fx:!!c.fx,z:c.z||1,px:c.px||0,py:c.py||0,fi:Math.min(c.fi||0,o.b-o.a),fo:Math.min(c.fo||0,o.b-o.a),fa:o.a-a,fb:o.b-a})}
@@ -122,7 +126,7 @@ function videoPlan(a,b,res,fps){const{W,H,w,h}=sizeFor(res),seg=[];
  for(const t of P.texts.filter(inside))layers.push({...span(t),png:layer(w,h,W,(x,k)=>drawText(x,t,W,H,k))});
  if(P.wm&&IMGS[P.wm.src])layers.push({from:0,to:b-a,png:layer(w,h,W,x=>drawWm(x,W,H))});
  const pips=over.filter(q=>q.type==='pip').map(q=>({id:q.src,...span(q),skip:(q.skip||0)+Math.max(0,a-q.a),x:q.x,y:q.y,w:q.w}));
- return{w,h,fps,dur:b-a,bg:P.bg||'#000000',bitrate:videoRate(res,fps,b-a),max:D.tgt>0?Math.round(D.tgt*1e6):0,seg,pips,layers,audio:audioPlan(a,b)}}
+ return{w,h,fps,dur:b-a,bg:P.bg||'#000000',bitrate:videoRate(res,fps),max:D.small?Math.round((b-a)*(videoRate(res,fps)+192000)/8*1.2):0,seg,pips,layers,audio:audioPlan(a,b)}}
 
 /* ---------- Saving ---------- */
 const convert0=convertSheet,extract0=extractPage,parts0=partsExport;
