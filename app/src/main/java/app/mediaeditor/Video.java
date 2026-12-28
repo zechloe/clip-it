@@ -158,47 +158,50 @@ final class Video {
                 JSONObject g = segs.getJSONObject(si);
                 gl.clear(bg);
 
-                // the clip
-                String id = g.getString("id");
-                double at = g.getDouble("at"), len = g.getDouble("len"), speed = g.optDouble("speed", 1);
-                boolean rev = g.optBoolean("rev"), still = g.optBoolean("still");
-                JSONObject m = Media.get(c, id);
-                boolean photo = "photo".equals(m.optString("k"));
-                Reader.Frame fr = null;
-                int tex = 0, vw, vh, turn = 0;
-                if (photo) {
-                    if (!pictures.containsKey(id)) {
-                        Bitmap b = Media.bitmap(c, Media.uri(c, id), Math.min(4096, Math.max(w, h) * 2));
-                        pictures.put(id, Gl.texture(b));
-                        sizes.put(id, new int[]{b.getWidth(), b.getHeight()});
-                        b.recycle();
+                // the clip; one whose original was deleted shows as black
+                if (g.optBoolean("gone")) gl.draw(black, false, false, full, Gl.IDENTITY, 1, w, h);
+                else {
+                    String id = g.getString("id");
+                    double at = g.getDouble("at"), len = g.getDouble("len"), speed = g.optDouble("speed", 1);
+                    boolean rev = g.optBoolean("rev"), still = g.optBoolean("still");
+                    JSONObject m = Media.get(c, id);
+                    boolean photo = "photo".equals(m.optString("k"));
+                    Reader.Frame fr = null;
+                    int tex = 0, vw, vh, turn = 0;
+                    if (photo) {
+                        if (!pictures.containsKey(id)) {
+                            Bitmap b = Media.bitmap(c, Media.uri(c, id), Math.min(4096, Math.max(w, h) * 2));
+                            pictures.put(id, Gl.texture(b));
+                            sizes.put(id, new int[]{b.getWidth(), b.getHeight()});
+                            b.recycle();
+                        }
+                        tex = pictures.get(id);
+                        vw = sizes.get(id)[0];
+                        vh = sizes.get(id)[1];
+                    } else {
+                        Reader r = readers.get("c" + id);
+                        if (r == null) {
+                            r = new Reader(c, Media.uri(c, id), gl, m.optInt("fps", 30));
+                            readers.put("c" + id, r);
+                        }
+                        double src = still ? g.getDouble("stillAt") : rev ? g.getDouble("out") - (t - at) * speed : g.getDouble("in") + (t - at) * speed;
+                        fr = r.at((long) (src * 1e6), rev && !still);
+                        vw = m.getInt("cw");
+                        vh = m.getInt("ch");
+                        turn = m.optInt("rot");
                     }
-                    tex = pictures.get(id);
-                    vw = sizes.get(id)[0];
-                    vh = sizes.get(id)[1];
-                } else {
-                    Reader r = readers.get("c" + id);
-                    if (r == null) {
-                        r = new Reader(c, Media.uri(c, id), gl, m.optInt("fps", 30));
-                        readers.put("c" + id, r);
-                    }
-                    double src = still ? g.getDouble("stillAt") : rev ? g.getDouble("out") - (t - at) * speed : g.getDouble("in") + (t - at) * speed;
-                    fr = r.at((long) (src * 1e6), rev && !still);
-                    vw = m.getInt("cw");
-                    vh = m.getInt("ch");
-                    turn = m.optInt("rot");
-                }
-                int rot = g.optInt("rot");
-                int dw = turn % 180 == 0 ? vw : vh, dh = turn % 180 == 0 ? vh : vw;
-                boolean side = rot % 180 != 0;
-                double k = (side ? Math.min((double) w / dh, (double) h / dw) : Math.min((double) w / dw, (double) h / dh)) * g.optDouble("z", 1);
-                float[] quad = corners(vw * k, vh * k, turn, rot, g.optBoolean("fx"),
-                        w / 2.0 + g.optDouble("px") * w, h / 2.0 + g.optDouble("py") * h);
-                if (photo) gl.draw(tex, false, false, quad, Gl.IDENTITY, 1, w, h);
-                else gl.draw(fr.tex, fr.external, true, quad, fr.matrix, 1, w, h);
+                    int rot = g.optInt("rot");
+                    int dw = turn % 180 == 0 ? vw : vh, dh = turn % 180 == 0 ? vh : vw;
+                    boolean side = rot % 180 != 0;
+                    double k = (side ? Math.min((double) w / dh, (double) h / dw) : Math.min((double) w / dw, (double) h / dh)) * g.optDouble("z", 1);
+                    float[] quad = corners(vw * k, vh * k, turn, rot, g.optBoolean("fx"),
+                            w / 2.0 + g.optDouble("px") * w, h / 2.0 + g.optDouble("py") * h);
+                    if (photo) gl.draw(tex, false, false, quad, Gl.IDENTITY, 1, w, h);
+                    else gl.draw(fr.tex, fr.external, true, quad, fr.matrix, 1, w, h);
 
-                double light = ramp(t, g.optDouble("fa", at), g.optDouble("fb", at + len), g.optDouble("fi"), g.optDouble("fo"));
-                if (light < 1) gl.draw(black, false, false, full, Gl.IDENTITY, (float) (1 - light), w, h);
+                    double light = ramp(t, g.optDouble("fa", at), g.optDouble("fb", at + len), g.optDouble("fi"), g.optDouble("fo"));
+                    if (light < 1) gl.draw(black, false, false, full, Gl.IDENTITY, (float) (1 - light), w, h);
+                }
 
                 // small videos on top
                 for (int i = 0; i < pips.length(); i++) {

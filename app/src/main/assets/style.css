@@ -34,6 +34,7 @@ h2{font-size:19px;font-weight:800;margin:22px 4px 0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .chip{border:1.5px solid var(--edge);border-radius:21px;min-height:42px;padding:0 14px;font-size:15px;font-weight:700}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+select.line{width:100%;background:var(--well);border:0;border-radius:14px;font-size:17px;padding:12px}
 input.line{width:100%;background:var(--well);border:0;border-radius:14px;font-size:17px;padding:12px;user-select:text}
 .lab{color:var(--sub);font-size:15px;margin:14px 2px 2px}
 input[type=range]{width:100%;accent-color:var(--acc);height:40px}

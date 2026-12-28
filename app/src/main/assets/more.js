@@ -38,8 +38,6 @@ AUD.sil={data:new Float32Array(8000*120),sr:8000,dur:120};
 const sndCache=new Map();
 function stretch(d,ratio){if(Math.abs(ratio-1)<.01)return d;const W=1024,H=512,n=Math.floor(d.length*ratio),o=new Float32Array(n);for(let p=0;p<n;p+=H){const q=Math.floor(p/ratio);for(let i=0;i<W&&p+i<n&&q+i<d.length;i++)o[p+i]+=d[q+i]*(.5-.5*Math.cos(2*Math.PI*i/W))}return o}
 function resample(d,r){if(Math.abs(r-1)<.01)return d;const o=new Float32Array(Math.floor(d.length/r));for(let i=0;i<o.length;i++){const x=i*r,j=x|0;o[i]=d[j]+((d[j+1]??d[j])-d[j])*(x-j)}return o}
-function clipBuf(c){const a=AUD[c.src],sp=c.speed||1,r=Math.pow(2,(c.semi||0)/12),key=[c.src,c.in,c.out,sp,r].join();let b=sndCache.get(key);
- if(!b){let d=a.data.subarray(c.in*a.sr|0,c.out*a.sr|0);d=resample(stretch(d,r/sp),r);b=ac().createBuffer(1,Math.max(1,d.length),a.sr);b.copyToChannel(new Float32Array(d),0);if(sndCache.size>30)sndCache.clear();sndCache.set(key,b)}return b}
 function chain(c){const x=ac(),g=x.createGain(),f=[],add=(type,freq,gain)=>{const n=x.createBiquadFilter();n.type=type;n.frequency.value=freq;if(gain!==undefined)n.gain.value=gain;f.push(n)};
  if(c.bass)add('lowshelf',200,c.bass);if(c.treble)add('highshelf',3000,c.treble);
  if(c.noise){add('highpass',c.noise===2?180:90);add('lowpass',c.noise===2?3800:7000)}
@@ -47,17 +45,11 @@ function chain(c){const x=ac(),g=x.createGain(),f=[],add=(type,freq,gain)=>{cons
  let n=g;for(const k of f){n.connect(k);n=k}n.connect(x.destination);return g}
 function ramped(g,when,dur,fn){g.gain.setValueAtTime(Math.max(0,fn(0)),when);for(let i=1;i<=100;i++)g.gain.linearRampToValueAtTime(Math.max(0,fn(dur*i/100)),when+dur*i/100)}
 function voiceNode(src,when,off,dur,fn){const s=ac().createBufferSource(),g=ac().createGain();s.buffer=src;ramped(g,when,dur,fn);s.connect(g).connect(ac().destination);s.start(when,off,dur);nodes.push(s)}
-function play(from,to){stop();ac().resume();const L=total();if(!L)return;T=from??(T>=L-.05?0:T);stopAt=to??L;playing=true;c0=ac().currentTime+.05;t0=T;
- const list=place();
- if(P.k==='audio')list.forEach((o,i)=>{o.xo=list[i+1]?.x||0;const a=Math.max(o.a,T),b=Math.min(o.b,stopAt);if(b<=a)return;const s=ac().createBufferSource(),g=chain(o.c);s.buffer=clipBuf(o.c);ramped(g,c0+a-T,b-a,t=>o.c.vol*gainAt(o,a+t));s.connect(g);s.start(c0+a-T,a-o.a,b-a);nodes.push(s)});
- if(P.k==='video'){const m=P.music;if(m){const b=Math.min(stopAt,m.len);if(b>T)voiceNode(bufFor(m.src),c0,T,b-T,t=>m.vol*ramp(T+t,0,musicEnd(),m.fi,m.fo))}
-  for(const q of P.over||[])if(q.type==='voice'){const a=Math.max(q.a,T),b=Math.min(q.b,stopAt);if(b>a)voiceNode(bufFor(q.src),c0+a-T,a-q.a,b-a,()=>q.vol)}}
- btnPlay();tick()}
 
 /* ---------- Picture ---------- */
 const RATIOS={orig:'Original','9:16':'9:16','4:5':'4:5','1:1':'1:1','5:4':'5:4','16:9':'16:9','3:4':'3:4','4:3':'4:3'};
 const vsize=v=>v.el?[v.el.videoWidth||16,v.el.videoHeight||9]:v.img?[v.img.naturalWidth||v.img.width,v.img.naturalHeight||v.img.height]:[640,360];
-function frameSize(){let w,h;if(!P.shape||P.shape==='orig')[w,h]=vsize(VID[P.clips[0].src]);else[w,h]=P.shape.split(':').map(Number);const k=640/Math.max(w,h);return[Math.round(w*k),Math.round(h*k)]}
+function frameSize(){let w,h;if(!P.shape||P.shape==='orig'){const f=VID[P.clips[0].src];[w,h]=f.gone&&P.dim||vsize(f)}else[w,h]=P.shape.split(':').map(Number);const k=640/Math.max(w,h);return[Math.round(w*k),Math.round(h*k)]}
 const localT=o=>{const c=o.c,sp=c.speed||1;return c.still?c.at:c.rev?c.out-(T-o.a)*sp:c.in+(T-o.a)*sp};
 const IMGS={};
 function wmBox(W,H){const w=P.wm,img=IMGS[w.src]||{width:2,height:1},ww=W*w.size,hh=ww*img.height/img.width,m=Math.min(W,H)*.04;
@@ -65,7 +57,7 @@ function wmBox(W,H){const w=P.wm,img=IMGS[w.src]||{width:2,height:1},ww=W*w.size
 function drawWm(x,W,H){const w=P.wm;if(!w||!IMGS[w.src])return;x.save();x.globalAlpha=w.op;
  if(w.pos==='rep'){const img=IMGS[w.src],cell=W/w.count,ww=cell*Math.min(.9,w.size*3),hh=ww*img.height/img.width,ry=Math.max(hh*2.2,cell*.6);x.translate(W/2,H/2);x.rotate(-Math.PI/9);const R=Math.hypot(W,H)/2;let n=0;for(let y=-R;y<R;y+=ry,n++)for(let xx=-R-(n%2)*cell/2;xx<R;xx+=cell)x.drawImage(img,xx+(cell-ww)/2,y,ww,hh)}
  else{const b=wmBox(W,H);x.drawImage(b.img,b.x,b.y,b.w,b.h)}x.restore()}
-const overAt=()=>(P.over||[]).filter(q=>q.type!=='voice'&&T>=q.a-.01&&T<=q.b);
+const overAt=()=>(P.over||[]).filter(q=>q.type!=='voice'&&!VID[q.src]?.gone&&T>=q.a-.01&&T<=q.b);
 function overBox(q,W,H){if(q.type==='pip'){const v=VID[q.src],[vw,vh]=vsize(v),w=q.w*W,h=w*vh/vw;return{x:q.x*W-w/2,y:q.y*H-h/2,w,h}}return{x:(q.x-q.w/2)*W,y:(q.y-q.h/2)*H,w:q.w*W,h:q.h*H}}
 function footage(x,v,t,w,h){const s=v.el||v.img;if(s)x.drawImage(s,-w/2,-h/2,w,h)}
 /* one frame of the video, drawn the same way for the preview and for Save Photo; "marks" shows what is picked */
@@ -145,24 +137,11 @@ function drawExtras(x,X,top,h){
 function vpMove(e){const d=drag.vp,r=$('#tl').getBoundingClientRect(),p=P.vp[d.vp],lo=P.vp[d.vp-1]?.t??0,hi=P.vp[d.vp+1]?.t??total();
  p.t=clamp(T+(e.clientX-r.left-r.width/2)/pps,lo,hi);p.v=Math.round(clamp((d.top+d.h-6-(e.clientY-r.top))/(d.h-12)*2,0,2)*20)/20;paint()}
 function snapT(t){if(D.snap===false)return t;const c=[0,total(),...(P.marks||[]),...place().flatMap(o=>[o.a,o.b])];const n=c.reduce((b,v)=>Math.abs(v-t)<Math.abs(b-t)?v:b,c[0]);return Math.abs(n-t)*pps<=9?n:t}
-const tagOf=c=>[c.src==='sil'?'Silence':'',c.mute?'Muted':'',c.still?'Freeze':'',c.rev?'Reversed':'',c.speed&&c.speed!==1?c.speed+'×':'',c.semi?'Pitch '+(c.semi>0?'+':'')+c.semi:'',c.bass||c.treble?'Tone':'',c.noise?'Less Noise':'',c.ng?'Evened':'',c.mono?'Mono':c.pan?'Balance':'',c.fx?'Mirrored':''].filter(Boolean).join(' · ');
+const tagOf=c=>VID[c.src]?.gone||AUD[c.src]?.gone?'File Missing':[c.src==='sil'?'Silence':'',c.mute?'Muted':'',c.still?'Freeze':'',c.rev?'Reversed':'',c.speed&&c.speed!==1?c.speed+'×':'',c.semi?'Pitch '+(c.semi>0?'+':'')+c.semi:'',c.bass||c.treble?'Tone':'',c.noise?'Less Noise':'',c.ng?'Evened':'',c.mono?'Mono':c.pan?'Balance':'',c.fx?'Mirrored':''].filter(Boolean).join(' · ');
 
 /* ---------- Toolbars ---------- */
 const bar=l=>l.map(a=>tool_(...a)).join('');
 const SOUND=[['vol','Volume','volume'],['even','Even Out','even'],['speed','Speed','speed'],['pitch','Pitch','pitch'],['tone','Tone','tone'],['noise','Noise','noise'],['balance','Balance','balance']];
-function toolbar(){const bk=`<button class="back" data-a="desel" aria-label="Done">${ico('back',20)}</button>`,a=P.k==='audio';
- if(sel)return bk+(tool==='trim'?bar([['check','Apply Trim','keep']]):bar([['bin','Delete','delSel'],['keep','Keep Only','keep'],['expsel','Export Part','expSel'],['play','Play Part','playSel'],...(a?[['copy','Copy','copy'],['repeat','Repeat','repeat'],['mute','Silence','silence'],...SOUND]:[])]));
- if(pick){const t=pick.type;
-  if(pick.id==='music')return bk+bar([['vol','Volume','mVol'],['fin','Fades','mFade'],['bin','Delete','mDel']]);
-  if(t==='text')return bk+bar([['edit','Edit Text','tEdit'],['size','Size','tSize'],['colour','Colour','tCol'],['font','Font','tFont'],['clock','Timing','tTime'],['bin','Delete','tDel']]);
-  if(t==='pip')return bk+bar([['size','Size','oSize','w'],['vol','Volume','oVol'],['clock','Timing','tTime'],['bin','Delete','oDel']]);
-  if(t==='box')return bk+bar([['size','Width','oSize','w'],['size','Height','oSize','h'],['shape','Round or Square','oRound'],['colour','Colour','oCol'],['clock','Timing','tTime'],['bin','Delete','oDel']]);
-  if(t==='voice')return bk+bar([['vol','Volume','oVol'],['clock','Timing','tTime'],['bin','Delete','oDel']]);
-  const c=clipP(),move=[['left','Move Left','move','-1'],['right','Move Right','move','1']],base=[['split','Split','split'],['trim','Trim','trim'],['fin','Fade','cFade'],['bin','Delete','cDel'],['join','Duplicate','dup']];
-  if(a)return bk+bar([...base,['copy','Copy','copy'],...SOUND,...move]);
-  return bk+bar([...base,['vol','Volume','volume'],[c.mute?'vol':'mute',c.mute?'Unmute':'Mute','cMute'],['speed','Speed','speed'],['crop','Zoom','zoomC'],['mirror','Mirror','mirror'],['rotate','Rotate','rotate'],['freeze','Freeze','freeze'],['reverse','Reverse','reverse'],['photo','Save Photo','still'],...SOUND.slice(1).filter(s=>s[2]!=='speed'),...move])}
- if(a)return bar([['select','Select','select'],['trim','Trim','trim'],['split','Split','split'],['fin','Fade In','fade','fi'],['fout','Fade Out','fade','fo'],...SOUND,['points','Volume Points','points'],['gaps','Remove Gaps','gaps'],['silence','Add Silence','addSil'],['paste','Paste','paste'],['join','Join','addA'],['xfade','Crossfade','xfade'],['rec','Record','record'],['marker','Markers','marks'],['parts','Split Files','parts']]);
- return bar([['plus','Add Clip','addV'],['text','Text','tAdd'],['music','Music','music'],['rec','Record','record'],['shape','Resize','shape'],['pip','PIP','pip'],['wm','Watermark','wm'],['cover','Cover','cover'],['colour','Background','bgc'],['points','Volume Points','points'],['select','Select Part','select'],['split','Split','split'],['marker','Markers','marks']])}
 
 /* ---------- Tool actions ---------- */
 const item=()=>P.texts.find(t=>t.id===pick?.id)||(P.over||[]).find(q=>q.id===pick?.id);
@@ -204,8 +183,7 @@ Object.assign(A,{
  setSnap:v=>{D.snap=!!+v;save();shut();toast('Snapping '+(D.snap?'on':'off'))},
  parts:()=>sheet(`<h3>Split Into Files</h3><button class="btn" data-a="partsEq">Equal Parts</button><button class="btn o" data-a="partsMk">At Markers</button>`),
  partsEq:()=>ask('How Many Files?','3',v=>{const n=Math.round(+v);if(!(n>=2&&n<=99))return toast('Type 2 to 99');partsExport(n)}),
- partsMk:()=>{shut();const n=(P.marks||[]).filter(m=>m>.2&&m<total()-.2).length+1;if(n<2)return toast('Add markers first');partsExport(n)},
- /* video */
+  /* video */
  zoomC:()=>{const c=clipP();sheet(`<h3>Zoom and Move</h3><div class="sub">You can also pinch and drag the picture. Its shape stays locked.</div><div class="lab">Size <b id="zv">${Math.round((c.z||1)*100)}%</b></div><input type="range" id="zs" min="20" max="400" step="5" value="${Math.round((c.z||1)*100)}" aria-label="Size"><div class="two"><button class="btn o" data-a="fitC">Fit</button><button class="btn o" data-a="fillC">Fill</button></div><button class="btn" id="ok">Done</button>`);const b=snap();$('#zs').oninput=e=>{clipP().z=+e.target.value/100;$('#zv').textContent=e.target.value+'%';paint()};$('#ok').onclick=()=>{U.push(b);Rd=[];shut();keepProj();draw()}},
  fitC:()=>{shut();change(()=>Object.assign(clipP(),{z:1,px:0,py:0}))},
  fillC:()=>{shut();change(()=>{const c=clipP(),[W,H]=frameSize(),[vw,vh]=vsize(VID[c.src]),t=c.rot%180!==0,a=t?vh:vw,b=t?vw:vh;Object.assign(c,{z:Math.max(W/a,H/b)/Math.min(W/a,H/b),px:0,py:0})})},
@@ -229,35 +207,14 @@ Object.assign(A,{
  wmOff:()=>{shut();U.push(wmBefore);Rd=[];delete P.wm;keepProj();draw()},
  /* recording */
  /* converting several */
- pickC:(v,b)=>{b.classList.toggle('on');b.querySelector('.mk').innerHTML=b.classList.contains('on')?ico('check'):''},
- convertSel:()=>{const ids=[...document.querySelectorAll('[data-a=pickC].on')].map(b=>b.dataset.v);if(!ids.length)return toast('Choose at least one');shut();if(ids.length===1)return convertSheet(ids[0]);
-  X={k:'audio',dur:ids.reduce((a,i)=>a+VID[i].dur,0),title:`Convert ${ids.length} Videos`,btn:'Convert',name:ids.length+' files',verb:'Converting',names:ids.map(i=>VID[i].n.replace(/\.\w+$/,''))};exportSheet()},
- /* export */
+   /* export */
  small:v=>{D.small=+v;save();exportSheet()},
- meta:()=>{const m=P?.meta||{};sheet(`<h3>Song Details</h3><div class="lab">Title</div><input class="line" id="mt" value="${esc(m.title||'')}" aria-label="Title"><div class="lab">Artist</div><input class="line" id="ma" value="${esc(m.artist||'')}" aria-label="Artist"><div class="lab">Cover</div><input class="line" type="file" accept="image/*" id="mc" aria-label="Cover picture"><button class="btn" id="ok">Done</button>`);$('#ok').onclick=()=>{if(P)P.meta={title:$('#mt').value,artist:$('#ma').value};save();exportSheet()}},
- export:()=>{X={k:P.k,dur:total(),title:'Export',btn:'Export',name:P.name+' (edited)',verb:'Saving'};exportSheet()},
- /* saved files */
- fRename:v=>{const f=D.saved.find(f=>f.id===v),dot=f.n.lastIndexOf('.');ask('Name',f.n.slice(0,dot),n=>{if(n.trim())f.n=n.trim()+f.n.slice(dot);save();draw()})},
- fDel:v=>{shut();const i=D.saved.findIndex(f=>f.id===v);D.trash.unshift({...D.saved.splice(i,1)[0],file:true});save();draw();toast('Moved to Trash')},
+   /* saved files */
+  fDel:v=>{shut();const i=D.saved.findIndex(f=>f.id===v);D.trash.unshift({...D.saved.splice(i,1)[0],file:true});save();draw();toast('Moved to Trash')},
  restore:v=>{const i=D.trash.findIndex(p=>p.id===v),x=D.trash.splice(i,1)[0];if(x.file){delete x.file;D.saved.unshift(x)}else D.projects.unshift(x);save();draw()}
 });
 let wmBefore=null;
 function wmSheet(before){wmBefore=before;const w=P.wm,chip=(v,n)=>`<button class="chip ${w.pos===v?'on':''}" data-a="wmSet" data-v="pos:${v}">${n}</button>`;
  sheet(`<h3>Watermark</h3><button class="btn o" data-a="wmPhone">Change Picture</button><div class="lab">Place</div><div class="chips">${chip('tl','Top Left')}${chip('tr','Top Right')}${chip('bl','Bottom Left')}${chip('br','Bottom Right')}${chip('mid','Middle')}${chip('rep','Repeat All Over')}</div><div class="lab">Transparency <b id="wt">${Math.round((1-w.op)*100)}%</b></div><input type="range" id="wo" min="0" max="95" step="5" value="${Math.round((1-w.op)*100)}" aria-label="Transparency"><div class="lab">Size</div><input type="range" id="ws" min="8" max="60" step="2" value="${Math.round(w.size*100)}" aria-label="Size">${w.pos==='rep'?`<div class="lab">Repeats Across <b id="wc">${w.count}</b></div><input type="range" id="wn" min="2" max="8" step="1" value="${w.count}" aria-label="Repeats across">`:''}<div class="two"><button class="btn o" data-a="wmOff">Remove</button><button class="btn" data-a="wmDone">Done</button></div>`);
  $('#wo').oninput=e=>{w.op=1-e.target.value/100;$('#wt').textContent=e.target.value+'%';paint()};$('#ws').oninput=e=>{w.size=e.target.value/100;paint()};if($('#wn'))$('#wn').oninput=e=>{w.count=+e.target.value;$('#wc').textContent=w.count;paint()};paint()}
-function partsExport(n){X={k:'audio',dur:total(),title:`Export ${n} Files`,btn:'Export',name:P.name,verb:'Saving',names:Array.from({length:n},(_,i)=>`${P.name} (${i+1})`)};exportSheet()}
-
-/* ---------- Export choices ---------- */
-function audioQ(dur){const q=D.aq,lossy=q.fmt==='MP3'||q.fmt==='M4A',size=q.fmt==='WAV'?dur*176400:q.fmt==='FLAC'?dur*105000:dur*q.rate*125;
- return`<div class="lab">Format</div>${seg('fmt',q.fmt,[['MP3','MP3'],['WAV','WAV'],['M4A','M4A'],['FLAC','FLAC']])}${lossy?`<div class="lab">Quality (kbps). Lower is a smaller file.</div>${seg('rate',q.rate,[64,96,128,192,256,320].map(r=>[r,r]))}`:''}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div>`}
-function exportSheet(){const q=D.vq,dur=X.dur;
- if(X.k==='audio'){sheet(`<h3>${X.title}</h3>${audioQ(dur)}${D.aq.fmt!=='WAV'&&!X.names&&P?.k==='audio'?'<button class="btn o" data-a="meta">Song Details</button>':''}<button class="btn" data-a="doExport">${X.btn}</button>`);return}
- const top=Math.max(...P.clips.map(c=>VID[c.src].res)),tf=Math.max(...P.clips.map(c=>VID[c.src].fps)),max=RES.find(r=>r>=top)||2160;
- const res=Math.min(q.res,max),fps=Math.min(q.fps,tf>30?60:30);X.res=res;X.fps=fps;
- const size=dur*(videoRate(res,fps)+192000)/8;
- sheet(`<h3>${X.title}</h3><div class="lab">Resolution</div>${seg('res',res,RES.map(r=>[r,RN[r],r>max]))}<div class="lab">Frame Rate</div>${seg('fps',fps,[24,30,60].map(f=>[f,f,f>30&&tf<60]))}<div class="lab">${ico('compress',18)} Smaller File</div>${seg('small',D.small?1:0,[[0,'Off'],[1,'On']])}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div><button class="btn" data-a="doExport">${X.btn}</button>`)}
-
-/* ---------- Screens ---------- */
-const help0=V.help;
-V.help=()=>{const v=help0();v.html+=[['Resize','Pick the new shape, then pinch and drag the picture. The video keeps its own shape.'],['Overlays','Drag text, watermark, small video or cover on the picture. Pinch to resize.'],['Volume Points','Add points, then drag the pink dots up or down.'],['Markers','Flags on the timeline. With snapping on, the line and handles stick to them and to clip edges.']].map(([a,b])=>`<h2>${a}</h2><div class="card">${b}</div>`).join('');return v};
-
+function partsExport(n,cuts){X={cuts:cuts||Array.from({length:n+1},(_,i)=>total()*i/n),k:'audio',dur:total(),title:`Export ${n} Files`,btn:'Export',name:P.name,verb:'Saving',names:Array.from({length:n},(_,i)=>`${P.name} (${i+1})`)};exportSheet()}

@@ -71,11 +71,14 @@ const snap=()=>JSON.stringify(P);
 function change(fn){stop();U.push(snap());if(U.length>60)U.shift();Rd=[];const tied=anchors();fn();reanchor(tied);keepInside();T=clamp(T,0,total());if(sel&&(sel.a>=total()||sel.b>total()))sel=null;keepProj();draw()}
 function keepInside(){const L=total();for(const q of[...P.texts,...(P.over||[])]){if(q.a>L-.1)q.a=Math.max(0,L-3);q.b=Math.min(q.b,L)}if(P.marks)P.marks=P.marks.filter(m=>m<=L);if(P.vp)for(const p of P.vp)p.t=Math.min(p.t,L)}
 function undo(from,to){if(!from.length)return;stop();to.push(snap());P=JSON.parse(from.pop());pick=null;sel=null;T=clamp(T,0,total());keepProj();draw()}
-function keepProj(){P.when=Date.now();const i=D.projects.findIndex(p=>p.id===P.id);if(i<0)D.projects.unshift(P);else D.projects[i]=P;save()}
-function newAudio(src,name,real){P={id:uid(),k:'audio',name:name.replace(/\.\w+$/,''),real,clips:[{id:uid(),src,in:0,out:AUD[src].dur,vol:1}],texts:[],shape:'',music:null};open()}
+/* what the project looked like when opened, leaving out what only the screen uses */
+let opened='';const asMade=p=>JSON.stringify(p,(k,v)=>k==='when'||k==='dim'||k==='_y'?undefined:v);
+function keepProj(){const i=D.projects.findIndex(p=>p.id===P.id);if(i<0&&asMade(P)===opened)return;
+ const v=P.k==='video'&&VID[P.clips[0]?.src];if(v&&!v.gone)P.dim=vsize(v);P.when=Date.now();if(i<0)D.projects.unshift(P);else D.projects[i]=P;save()}
+function newAudio(ids,name,real){P={id:uid(),k:'audio',name:name.replace(/\.\w+$/,''),real,clips:[].concat(ids).map(src=>({id:uid(),src,in:0,out:AUD[src].dur,vol:1})),texts:[],shape:'',music:null};open()}
 function newVideo(ids,real){P={id:uid(),k:'video',name:VID[ids[0]].n.replace(/\.\w+$/,''),real,clips:ids.map(vclip),texts:[],music:null,shape:'orig'};open()}
 const vclip=id=>({id:uid(),src:id,in:0,out:VID[id].dur,vol:1,mute:false,speed:1,rot:0,crop:1});
-function open(){if(P.fi){P.clips[0].fi=P.fi}if(P.fo){P.clips[P.clips.length-1].fo=P.fo}delete P.fi;delete P.fo;U=[];Rd=[];T=0;sel=null;pick=null;tool=null;pps=P.k==='audio'?30:34;keepProj();go('edit')}
+function open(){if(P.fi){P.clips[0].fi=P.fi}if(P.fo){P.clips[P.clips.length-1].fo=P.fo}delete P.fi;delete P.fo;U=[];Rd=[];T=0;sel=null;pick=null;tool=null;pps=P.k==='audio'?30:34;opened=asMade(P);go('edit')}
 /* cut a timeline range: returns [inside, outside] */
 function cutAt(t){const o=place().find(o=>t>o.a+.05&&t<o.b-.05);if(!o)return;const c=o.c,m=c.in+(t-o.a)*(c.speed||1),i=P.clips.indexOf(c);if(c.rev){const k=c.out-(t-o.a)*(c.speed||1);P.clips.splice(i,1,{...c,in:k,fo:0},{...c,id:uid(),out:k,fi:0});return}
  P.clips.splice(i,1,{...c,out:m,fo:0},{...c,id:uid(),in:m,fi:0})}
@@ -91,10 +94,6 @@ function sound(buf,when,off,dur,vol,a,speed,o){const c=ac(),s=c.createBufferSour
  const L=total();for(let i=0;i<=100;i++){const t=a+dur*i/100;g.gain.linearRampToValueAtTime(Math.max(0,vol*gainAt(o,t)),when+dur*i/100)}
  s.connect(g).connect(c.destination);s.start(when,off,dur*(speed||1));nodes.push(s)}
 let stopAt=0;
-function play(from,to){stop();ac().resume();const L=total();if(!L)return;T=from??(T>=L-.05?0:T);stopAt=to??L;playing=true;c0=ac().currentTime+.05;t0=T;
- if(P.k==='audio')for(const o of place()){const a=Math.max(o.a,T),b=Math.min(o.b,stopAt);if(b>a)sound(bufFor(o.c.src),c0+a-T,o.c.in+(a-o.a),b-a,o.c.vol,a,1,o)}
- if(P.k==='video'&&P.music){const b=Math.min(stopAt,P.music.len);if(b>T){const s=ac().createBufferSource(),g=ac().createGain(),m=P.music,v=t=>m.vol*ramp(t,0,musicEnd(),m.fi,m.fo);s.buffer=bufFor(m.src);for(let i=0;i<=100;i++){const t=T+(b-T)*i/100;g.gain.linearRampToValueAtTime(v(t),c0+t-T)}s.connect(g).connect(ac().destination);s.start(c0,T,b-T);nodes.push(s)}}
- btnPlay();tick()}
 function tick(){if(!playing)return;T=Math.max(t0,t0+ac().currentTime-c0);if(T>=stopAt){T=stopAt;stop();paint();return}paint();raf=requestAnimationFrame(tick)}
 function btnPlay(){const b=$('#pp');if(b){b.innerHTML=ico(playing?'pause':'play',26);b.setAttribute('aria-label',playing?'Pause':'Play')}}
 
@@ -105,21 +104,9 @@ function scene(x,v,t,w,h){ /* made-up footage */
  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,`hsl(${v.hue} 45% 42%)`);g.addColorStop(1,`hsl(${v.hue+30} 40% 18%)`);x.fillStyle=g;x.fillRect(0,0,w,h);
  x.fillStyle=`hsl(${v.hue+40} 60% 75%)`;x.beginPath();x.arc(w*(.15+.7*(t/v.dur)),h*.3,h*.11,0,7);x.fill();
  x.fillStyle=`hsl(${v.hue+60} 35% 12%)`;x.beginPath();x.moveTo(0,h);x.lineTo(w*.3,h*.55);x.lineTo(w*.55,h*.8);x.lineTo(w*.75,h*.6);x.lineTo(w,h*.82);x.lineTo(w,h);x.fill()}
-function frameSize(){return{'16:9':[640,360],'9:16':[360,640],'1:1':[480,480]}[P.shape]}
 const FONTS={Classic:'sans-serif',Serif:'serif',Mono:'monospace',Script:'cursive',Narrow:"'Arial Narrow',sans-serif-condensed,sans-serif"};
-function paintPrev(){const cv=$('#cv');if(!cv)return;const [W,H]=frameSize(),box=$('#prev').getBoundingClientRect(),k=Math.min(box.width/W,box.height/H);cv.style.width=W*k+'px';cv.style.height=H*k+'px';cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);
- const o=clipAt(T);if(o){const c=o.c,v=VID[c.src],local=c.in+(T-o.a)*c.speed;x.save();x.translate(W/2,H/2);x.rotate(c.rot*Math.PI/180);x.scale(c.crop,c.crop);
-  const turned=c.rot%180!==0;
-  if(v.el){const el=v.el,vw=el.videoWidth||16,vh=el.videoHeight||9,s=turned?Math.min(W/vh,H/vw):Math.min(W/vw,H/vh);
-   el.muted=c.mute;el.volume=clamp(c.vol*gainAt(o,T),0,1);el.playbackRate=c.speed;
-   if(playing){if(el.paused){el.currentTime=local;el.play().catch(()=>{})}else if(Math.abs(el.currentTime-local)>.35)el.currentTime=local}else if(Math.abs(el.currentTime-local)>.05&&!el.seeking)el.currentTime=local;
-   x.drawImage(el,-vw*s/2,-vh*s/2,vw*s,vh*s)}
-  else if(v.img){const s=Math.min(W/v.img.width,H/v.img.height);x.drawImage(v.img,-v.img.width*s/2,-v.img.height*s/2,v.img.width*s,v.img.height*s)}
-  else{const s=turned?Math.min(W/360,H/640):Math.max(W/640,H/360)*(P.shape==='9:16'?.5625:1);x.scale(s,s);x.translate(-320,-180);x.beginPath();x.rect(0,0,640,360);x.clip();scene(x,v,v.photo?v.dur/2:local,640,360)}
-  x.restore();const g=gainAt(o,T);if(g<1){x.fillStyle=`rgba(0,0,0,${1-g})`;x.fillRect(0,0,W,H)}for(const k2 in VID)if(k2!==c.src)VID[k2].el?.pause()}
- for(const t of P.texts)if(T>=t.a-.01&&T<=t.b){x.font=`700 ${t.size}px ${FONTS[t.font]}`;x.textAlign='center';x.textBaseline='middle';x.fillStyle=t.col;x.shadowColor='#000b';x.shadowBlur=6;x.fillText(t.s,t.x*W,t.y*H);x.shadowBlur=0;if(pick?.id===t.id){const m=x.measureText(t.s).width;x.strokeStyle=css('acc');x.lineWidth=2;x.setLineDash([7,5]);x.strokeRect(t.x*W-m/2-10,t.y*H-t.size*.7,m+20,t.size*1.4);x.setLineDash([])}}}
 const RULE=20;
-function paintTL(){const cv=$('#tl');if(!cv)return;const [x,W,H]=fit(cv),mid=W/2,X=t=>mid+(t-T)*pps,L=total(),acc=css('acc'),ink=css('ink'),sub=css('sub'),well=css('well'),add=css('add');
+function paintTL(){const cv=$('#tl');if(!cv)return;if(RO)return paintReorder();const [x,W,H]=fit(cv),mid=W/2,X=t=>mid+(t-T)*pps,L=total(),acc=css('acc'),ink=css('ink'),sub=css('sub'),well=css('well'),add=css('add');
  x.font='11px system-ui';x.textAlign='center';x.fillStyle=sub;const step=pps>60?1:pps>20?5:pps>8?10:30;
  for(let t=Math.max(0,Math.floor((T-mid/pps)/step)*step);t<=Math.min(L,T+mid/pps);t+=step)x.fillText(fmt(t),X(t),13);
  const audio=P.k==='audio',top=audio?RULE+4:RULE+4,h=audio?H-top-8:52;
@@ -134,11 +121,8 @@ function paintTL(){const cv=$('#tl');if(!cv)return;const [x,W,H]=fit(cv),mid=W/2
   if(P.music){const a=X(0),w=Math.min(L,P.music.len)*pps;x.fillStyle=pick?.id==='music'?acc:add;x.globalAlpha=pick?.id==='music'?1:.55;x.beginPath();x.roundRect(a,y,w,22,6);x.fill();x.globalAlpha=1;x.fillStyle=css('onadd');x.textAlign='left';x.fillText('♪ '+P.music.n,Math.max(a,0)+6,y+15);P.music._y=y}}
  if(sel){const a=X(sel.a),b=X(sel.b);x.fillStyle=acc;x.globalAlpha=.24;x.fillRect(a,top,b-a,h);x.globalAlpha=1;x.fillRect(a-2,top-4,4,h+8);x.fillRect(b-2,top-4,4,h+8);for(const p of[a,b]){x.beginPath();x.arc(p,top+h/2,11,0,7);x.fill()}}
  drawFades(x,X,top,h);drawExtras(x,X,top,h);
- x.fillStyle='#fff';x.fillRect(mid-1,RULE-2,2,H-RULE)}
+ x.fillStyle='#fff';x.fillRect(mid-1,RULE-2,2,H-RULE);paintHandles()}
 /* drag dots for fade in and fade out */
-function fadeItems(top,h){if(sel)return[];const l=[];
- for(const o of place())if(pick?.id===o.c.id||(P.k==='audio'&&!pick&&(o.b-o.a)*pps>=70))l.push({o:o.c,a:o.a,b:o.b,y:top+10,top,h});
- if(P.k==='video'&&P.music&&pick?.id==='music'&&P.music._y)l.push({o:P.music,a:0,b:musicEnd(),y:P.music._y+11,top:P.music._y,h:22});return l}
 let dots=[];
 function drawFades(x,X,top,h){dots=[];const col=css('add');
  const shown=place().map(o=>({o:o.c,a:o.a,b:o.b,top,h}));if(P.k==='video'&&P.music)shown.push({o:P.music,a:0,b:musicEnd(),top:P.music._y,h:22});
@@ -165,30 +149,20 @@ function homeRes(){const q=Q.toLowerCase().replace(/[^a-z0-9]/g,'');
  const r=[...(TEST.empty?[]:D.projects).filter(p=>hit(p.name)).map(p=>row(p.name,'Project','openProj',p.id)),...(TEST.empty?[]:D.saved).filter(f=>hit(f.n)).map(f=>row(f.n,'Saved File','openFile',f.id)),...TILES.filter(t=>hit(t[0])).map(t=>row(t[0],'',t[2],t[3]))];
  return r.length?rows(r.join('')):'<p class="empty">Nothing matches.</p>'}
 const V={
- home:()=>({top:`<span class="ib">${logo(38)}</span><h1 style="font-size:19px">Clip It</h1><button class="ib" data-a="go" data-v="settings" aria-label="Settings">${ico('gear',26)}</button>`,html:`<div class="search">${ico('search',22)}<input id="q" placeholder="Search Everything" value="${esc(Q)}" autocomplete="off"></div><div id="res">${homeRes()}</div>`}),
- projects:()=>{const l=TEST.empty?[]:D.projects;return{top:head('Projects'),html:l.length?l.map(p=>`<div class="card list"><div class="row">${ico(p.k==='audio'?'music':'photo',26)}<button class="g" data-a="openProj" data-v="${p.id}"><b>${esc(p.name)}</b><span class="sub">${p.k==='audio'?'Audio':'Video'} · Unfinished</span></button><button class="ib" data-a="delProj" data-v="${p.id}" aria-label="Delete">${ico('bin')}</button></div></div>`).join(''):'<p class="empty">No unfinished projects.</p>'}},
- saved:()=>{const l=TEST.empty?[]:D.saved;return{top:head('Saved Files'),html:l.length?rows(l.map(f=>row(f.n,f.info,'file',f.id,f.k==='audio'?'music':'photo')).join('')):'<p class="empty">No saved files yet.</p>'}},
- settings:()=>({top:head('Settings'),html:`<h2 style="margin-top:4px">App</h2>${rows(row('Appearance',palNow(),'go','look')+row('Phone Permissions','','go','perms'))}${rows(row('Trash',D.trash.length+(D.trash.length===1?' item':' items'),'go','trash'))}<h2>Help</h2>${rows(row('How It Works','','go','help'))}<div class="ver">Clip It 1.0.0</div>`}),
+ home:()=>({top:`<span class="ib">${logo(38)}</span><h1 id="home-h" style="font-size:19px">Clip It</h1><button class="ib" data-a="go" data-v="settings" aria-label="Settings">${ico('gear',26)}</button>`,html:`<div class="search">${ico('search',22)}<input id="q" placeholder="Search Everything" value="${esc(Q)}" autocomplete="off"></div><div id="res">${homeRes()}</div>`}),
+   settings:()=>({top:head('Settings'),html:`<h2 style="margin-top:4px">App</h2>${rows(row('Appearance',palNow(),'go','look')+row('Phone Permissions',allOk()?'All allowed':'Not all allowed','go','perms'))}${rows(row('Trash',D.trash.length+(D.trash.length===1?' item':' items'),'go','trash'))}<h2>Help</h2>${rows(row('How It Works','','go','help')+row('Tool Guide','','go','guide'))}<div class="ver">Clip It 1.1.0</div>`}),
  look:()=>({top:head('Appearance'),html:`<h2 style="margin-top:4px">Palettes</h2><div class="pals">${Object.entries(PALS).map(([n,p])=>`<button class="${n===palNow()?'on':''}" style="background:${BGS[p[0]][0]}" data-a="pal" data-v="${n}"><span style="background:${CARDS[p[1]][0]}">${n}</span><i style="background:${MAINS[p[2]][0]}"></i><i style="background:${MAINS[p[3]][0]}"></i><i style="background:${ADDS[p[5]][0]}"></i></button>`).join('')}</div>${[['Background','bg'],['Cards','card'],['Home Buttons','home'],['Main Buttons','acc'],['Play and Selected','pop'],['Accent Buttons','add']].map(([t,k])=>{const c=SETS[k][D.look[k]];return`<div class="card"><b>${t}</b><div class="pk"><button class="ib" data-a="lk" data-v="${k},-1" aria-label="Previous">${ico('back',20)}</button><div class="sq" style="background:${c[0]}"></div><button class="ib" data-a="lk" data-v="${k},1" aria-label="Next">${ico('chev',20)}</button></div><div class="sub center">${c[1]}</div></div>`}).join('')}`}),
- help:()=>({top:head('How It Works'),html:[['Audio','Drag to scroll. Tap Select, then drag the two round handles or tap a time to type it.'],['Video','Tap a clip for its tools. Drag text on the picture to move it.'],['Convert','Turns a video into an MP3 or WAV.'],['Extract Audio','Saves the original sound as M4A. Fast, no quality loss.'],['Fades','Drag the small dot at the start or end of a clip inward. For video, tap the clip first. Tap Fade to type an exact length.'],['Saving','Always a new file. Your original is never changed.']].map(([a,b])=>`<h2>${a}</h2><div class="card">${b}</div>`).join('')}),
- trash:()=>({top:head('Trash'),html:D.trash.length?'<div class="sub center">Items delete themselves after 30 days.</div>'+rows(D.trash.map(p=>`<div class="row"><span class="g"><b>${esc(p.file?p.n:p.name)}</b><span class="sub">${p.file?'Saved File':'Project'} · ${daysLeft(p)}</span></span><button class="btn o" style="width:auto;margin:0;min-height:42px" data-a="restore" data-v="${p.id}">Restore</button></div>`).join('')):'<p class="empty">The Trash is empty.</p>'}),
+  trash:()=>({top:head('Trash'),html:D.trash.length?'<div class="sub center">Items delete themselves after 30 days.</div>'+rows(D.trash.map(p=>`<div class="row"><span class="g"><b>${esc(p.file?p.n:p.name)}</b><span class="sub">${p.file?'Saved File':'Project'} · ${daysLeft(p)}</span></span><button class="btn o" style="width:auto;margin:0;min-height:42px" data-a="restore" data-v="${p.id}">Restore</button></div>`).join('')):'<p class="empty">The Trash is empty.</p>'}),
  edit:()=>editor(),
  job:()=>jobView()
 };
 const tb=(i,l,a,v='')=>`<button data-a="${a}" data-v="${v}">${ico(i)}<span>${l}</span></button>`;
-function toolbar(){const bk=`<button class="back" data-a="desel" aria-label="Done">${ico('back',20)}</button>`;
- if(sel){const a=P.k==='audio';return bk+(tool==='trim'?tb('check','Apply Trim','keep'):tb('bin','Delete','delSel')+tb('keep','Keep Only','keep')+tb('expsel','Export Part','expSel')+tb('play','Play Part','playSel')+(a?tb('vol','Volume','volume')+tb('mute','Silence','silence'):''))}
- if(pick){if(pick.id==='music')return bk+tb('vol','Volume','mVol')+tb('fin','Fades','mFade')+tb('bin','Delete','mDel');
-  if(pick.type==='text')return bk+tb('edit','Edit Text','tEdit')+tb('size','Size','tSize')+tb('colour','Colour','tCol')+tb('font','Font','tFont')+tb('clock','Timing','tTime')+tb('bin','Delete','tDel');
-  return bk+tb('split','Split','split')+tb('trim','Trim','trim')+tb('fin','Fade','cFade')+tb('bin','Delete','cDel')+tb('vol','Volume','volume')+tb(pick.mute?'vol':'mute',pick.mute?'Unmute':'Mute','cMute')+tb('speed','Speed','speed')+tb('crop','Crop','crop')+tb('rotate','Rotate','rotate')+tb('left','Move Left','move','-1')+tb('right','Move Right','move','1')}
- if(P.k==='audio')return tb('select','Select','select')+tb('trim','Trim','trim')+tb('split','Split','split')+tb('fin','Fade In','fade','fi')+tb('fout','Fade Out','fade','fo')+tb('vol','Volume','volume')+tb('join','Join','addA');
- return tb('plus','Add Clip','addV')+tb('text','Text','tAdd')+tb('music','Music','music')+tb('select','Select Part','select')+tb('split','Split','split')+tb('shape','Shape','shape')}
 function editor(){const a=P.k==='audio';
  const clipPick=pick&&pick.type==='clip'?P.clips.find(c=>c.id===pick.id):null;if(clipPick)pick.mute=clipPick.mute;
  return{cls:'editor '+P.k,top:`<button class="ib" data-a="leave" aria-label="Close">${ico('x')}</button><h1 data-a="rename" style="font-size:17px">${esc(P.name)}</h1><button class="exp" data-a="export">Export</button>`,
-  html:`${a?'':'<div id="prev"><canvas id="cv"></canvas></div>'}${a?'<canvas id="tl" aria-label="Waveform"></canvas>':''}<div class="ctl"><span class="time" id="time"></span>${a?`<button class="ib" data-a="zoom" data-v="0.66" aria-label="Zoom out">${ico('zout')}</button>`:''}<button class="ib play" id="pp" data-a="pp" aria-label="Play">${ico('play',26)}</button>${a?`<button class="ib" data-a="zoom" data-v="1.5" aria-label="Zoom in">${ico('zin')}</button>`:''}<span class="r"><button class="ib" data-a="undo" aria-label="Undo" ${U.length?'':'disabled'}>${ico('undo')}</button><button class="ib" data-a="redo" aria-label="Redo" ${Rd.length?'':'disabled'}>${ico('redo')}</button></span></div>${a?'':`<canvas id="tl" style="height:${Math.min(200,82+26*(P.texts.length+(P.over||[]).length+(P.music?1:0)))}px" aria-label="Timeline"></canvas>`}${sel?`<div class="selbar"><span class="sub">From</span><button class="tbox" data-a="typeT" data-v="a">${fmt(sel.a,1)}</button><span class="sub">to</span><button class="tbox" data-a="typeT" data-v="b">${fmt(sel.b,1)}</button><span class="sub g" style="text-align:right">${(sel.b-sel.a).toFixed(1)} sec</span></div>`:''}`,
+  html:`${a?'':'<div id="prev"><canvas id="cv"></canvas></div>'}${a?'<canvas id="tl" aria-label="Waveform"></canvas>':''}<div class="ctl"><span class="time" id="time"></span>${a?`<button class="ib" data-a="zoom" data-v="0.66" aria-label="Zoom out">${ico('zout')}</button>`:''}<button class="ib play" id="pp" data-a="pp" aria-label="Play">${ico('play',26)}</button>${a?`<button class="ib" data-a="zoom" data-v="1.5" aria-label="Zoom in">${ico('zin')}</button>`:''}<span class="r"><button class="ib" data-a="undo" aria-label="Undo" ${U.length?'':'disabled'}>${ico('undo')}</button><button class="ib" data-a="redo" aria-label="Redo" ${Rd.length?'':'disabled'}>${ico('redo')}</button></span></div>${a?'':`<div class="tlwrap"><canvas id="tl" style="height:${Math.min(200,82+26*(P.texts.length+(P.over||[]).length+(P.music?1:0)))}px" aria-label="Timeline"></canvas><button id="addclip" data-a="addV" aria-label="Add clip">${ico('plus',24)}</button></div>`}${sel?`<div class="selbar"><span class="sub">From</span><button class="tbox" data-a="typeT" data-v="a">${fmt(sel.a,1)}</button><span class="sub">to</span><button class="tbox" data-a="typeT" data-v="b">${fmt(sel.b,1)}</button><span class="sub g" style="text-align:right">${(sel.b-sel.a).toFixed(1)} sec</span></div>`:''}`,
   foot:`<div class="tools">${toolbar()}</div>`,after(){paint();btnPlay()}}}
-function draw(){const v=V[cur]();$('#app').className=v.cls||'';$('#top').innerHTML=v.top;$('#view').innerHTML=v.html;$('#foot').innerHTML=v.foot||'';v.after?.()}
+function draw(){const v=V[cur]();$('#app').className=v.cls||'';$('#top').innerHTML=v.top;$('#view').innerHTML=v.html;$('#foot').innerHTML=v.foot||'';v.after?.();paintSel()}
 
 /* ---------- Sheets ---------- */
 function sheet(h){stop();$('#sheet').className=/<input class="line" id=/.test(h)?'typing':'';$('#sheet').innerHTML=h;$('#sheet').hidden=$('#shade').hidden=false}
@@ -205,20 +179,11 @@ let want=null,chooser=null;
 const MB=b=>b<1e6?Math.max(1,Math.round(b/1e3))+' KB':(b/1e6).toFixed(b<1e8?1:0)+' MB';
 const RES=[480,720,1080,1440,2160],RN={480:'480p',720:'720p',1080:'1080p',1440:'2K',2160:'4K'},VBR={480:2.5e6,720:5e6,1080:1e7,1440:1.6e7,2160:3.5e7};
 let X=null;
-function audioQ(dur){const q=D.aq,size=q.fmt==='WAV'?dur*176400:dur*q.rate*125;return`<div class="lab">Format</div>${seg('fmt',q.fmt,[['MP3','MP3'],['WAV','WAV']])}${q.fmt==='MP3'?`<div class="lab">Quality (kbps)</div>${seg('rate',q.rate,[128,192,256,320].map(r=>[r,r]))}`:''}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div>`}
-function exportSheet(){const q=D.vq,dur=X.dur;
- if(X.k==='audio'){sheet(`<h3>${X.title}</h3>${audioQ(dur)}<button class="btn" data-a="doExport">${X.btn}</button>`);return}
- const top=Math.max(...P.clips.map(c=>VID[c.src].res)),tf=Math.max(...P.clips.map(c=>VID[c.src].fps)),cap=Math.max(1080,RES.find(r=>r>=top)||2160);
- const res=Math.min(q.res,RES.find(r=>r>=top)||2160),fps=Math.min(q.fps,tf>30?60:30);X.res=res;X.fps=fps;
- sheet(`<h3>${X.title}</h3><div class="lab">Resolution</div>${seg('res',res,RES.map(r=>[r,RN[r],r>(RES.find(x=>x>=top)||2160)]))}<div class="lab">Frame Rate</div>${seg('fps',fps,[24,30,60].map(f=>[f,f,f>30&&tf<60]))}<div class="row"><span class="g sub">Expected Size</span><b>${MB(dur*(VBR[res]*(fps===60?1.5:fps===24?.85:1)+192000)/8)}</b></div><button class="btn" data-a="doExport">${X.btn}</button>`)}
-function convertSheet(id){const v=VID[id];X={k:'audio',dur:v.dur,title:'Convert',btn:'Convert',name:v.n.replace(/\.\w+$/,''),verb:'Converting'};exportSheet()}
 let job=null;
-function updJob(){if(!job)return;if(job.state!=='run'){if(cur==='job')draw();lockDraw();return}const b=$('#jb'),p=$('#jp');if(b){b.style.width=job.p+'%';p.textContent=Math.floor(job.p)+'%'}lockDraw()}
 function jobView(){const j=job;
- if(j.state==='done')return{top:head('Finished'),html:`<div class="big">${ico('check',80)}</div><div class="card center"><b>${esc(j.name)}</b><div class="sub">${esc(j.info)}</div></div>`,foot:'<div class="two"><button class="btn o" data-a="share">Share</button><button class="btn" data-a="jobOpen">Open</button></div>'};
+ if(j.state==='done')return{top:head('Finished'),html:`<div class="big">${ico('check',80)}</div><div class="card center"><b>${esc(j.name)}</b><div class="sub">${esc(j.info)}</div></div>${j.took?`<div class="card list"><div class="row"><span class="g sub">Export Took</span><b>${took(j.took)}</b></div></div>`:''}`,foot:'<div class="two"><button class="btn o" data-a="share">Share</button><button class="btn" data-a="jobOpen">Open</button></div>'};
  if(j.state==='fail')return{top:head('Didn’t Save'),html:`<div class="big">${ico('x',80)}</div><div class="card"><b>${esc(j.msg||'Couldn’t save.')}</b><div class="sub">${j.msg==='Not enough storage.'?'Free up some space, then try again. ':''}No broken file was left behind, and your original is unchanged.</div></div>`,foot:'<button class="btn" data-a="retry">Try Again</button>'};
  return{top:`<span class="ib"></span><h1>${j.verb}</h1>`,html:`<div class="big" id="jp">${Math.floor(j.p)}%</div><div class="bar"><i id="jb" style="width:${j.p}%"></i></div><p class="empty">${esc(j.name)}<br>You can leave the app or lock your phone.</p>`,foot:'<button class="btn o" data-a="cancel">Cancel</button>'}}
-function lockDraw(){const l=$('#lock');if(l.hidden||!job)return;l.innerHTML=`<div class="card" style="text-align:left"><div style="display:flex;gap:10px;align-items:center">${logo(28)}<b class="g">${job.state==='done'?'Your File Is Ready':job.state==='fail'?'Didn’t Save':job.verb}</b>${job.state==='run'?Math.floor(job.p)+'%':''}</div>${job.state==='run'?`<div class="bar"><i style="width:${job.p}%"></i></div>`:`<div class="sub">${job.state==='done'?'Tap to open '+esc(job.name):'Not enough storage.'}</div>`}<button class="btn" data-a="unlock">${job.state==='done'?'Open':'Unlock'}</button></div>`}
 
 /* ---------- Actions ---------- */
 const clipP=()=>P.clips.find(c=>c.id===pick?.id);
@@ -227,16 +192,13 @@ const targets=()=>pick?.type==='clip'?[clipP()]:sel?inRange(sel):P.clips;
 function makeSel(){const L=total(),w=Math.min(L/3,4),a=clamp(T-w/2,0,L-w);sel={a,b:a+w};pick=null}
 const COLS=['#ffffff','#111111','#ffd84d','#ff5a4d','#7fb2ff','#63d689','#ff7db8'];
 const A={
- back,go:v=>go(v),shut,
- new:v=>chooser(v),
- addA:()=>chooser('addA'),addV:()=>chooser('addV'),music:()=>chooser('music'),
+ go:v=>go(v),
+  addA:()=>chooser('addA'),addV:()=>chooser('addV'),music:()=>chooser('music'),
  pal:v=>{const p=PALS[v];D.look=Object.fromEntries(LOOK.map((k,i)=>[k,p[i]]));look();save();draw()},
  lk:v=>{const[k,n]=v.split(','),K=Object.keys(SETS[k]);D.look[k]=K[(K.indexOf(D.look[k])+ +n+K.length)%K.length];look();save();draw()},
- openProj:v=>{P=D.projects.find(p=>p.id===v);open()},
- delProj:v=>{const i=D.projects.findIndex(p=>p.id===v);D.trash.unshift(D.projects.splice(i,1)[0]);save();draw();toast('Moved to Trash')},
- restore:v=>{const i=D.trash.findIndex(p=>p.id===v);D.projects.unshift(D.trash.splice(i,1)[0]);save();draw()},
- file:v=>{const f=D.saved.find(f=>f.id===v);sheet(`<h3>${esc(f.n)}</h3><div class="sub">${esc(f.info)}</div><div class="two"><button class="btn o" data-a="share">Share</button><button class="btn" data-a="openFile">Open</button></div>`)},
- leave:()=>{stop();hist=[];cur='home';pick=sel=null;draw();toast('Kept in Projects')},
+  delProj:v=>{const i=D.projects.findIndex(p=>p.id===v);D.trash.unshift(D.projects.splice(i,1)[0]);save();draw();toast('Moved to Trash')},
+  file:v=>{const f=D.saved.find(f=>f.id===v);sheet(`<h3>${esc(f.n)}</h3><div class="sub">${esc(f.info)}</div><div class="two"><button class="btn o" data-a="share">Share</button><button class="btn" data-a="openFile">Open</button></div>`)},
+ leave:()=>{stop();menu=null;menuKey='';hist=[];cur='home';pick=sel=null;draw();if(D.projects.some(p=>p.id===P.id))toast('Kept in Projects')},
  rename:()=>ask('Name',P.name,v=>{if(v.trim())change(()=>P.name=v.trim())}),
  pp:()=>playing?(stop(),paint()):play(),
  zoom:v=>{pps=clamp(pps*+v,4,200);paint()},
@@ -247,40 +209,30 @@ const A={
  typeT:k=>ask(k==='a'?'Start Time (minutes:seconds)':'End Time (minutes:seconds)',fmt(sel[k],1),v=>{const t=parseT(v);if(t===null)return toast('Type a time like 1:05.5');const n={...sel,[k]:clamp(t,0,total())};if(n.b-n.a<.1)return toast('Start must be before end');sel=n;draw()}),
  delSel:()=>{if(sel.b-sel.a>total()-.1)return toast('That would delete everything');change(()=>{const r=inRange(sel).map(c=>c.id);P.clips=P.clips.filter(c=>!r.includes(c.id));cutTexts(sel.a,sel.b);T=sel.a;sel=null})},
  keep:()=>change(()=>{const r=inRange(sel).map(c=>c.id),a=sel.a,b=sel.b;P.clips=P.clips.filter(c=>r.includes(c.id));cutTexts(b,1e9);cutTexts(0,a);T=0;sel=null;tool=null}),
- expSel:()=>{X={k:P.k,dur:sel.b-sel.a,title:'Export Part',btn:'Export Part',name:P.name+' (part)',verb:'Saving'};exportSheet()},
- silence:()=>change(()=>inRange(sel).forEach(c=>c.vol=0)),
- trim:()=>{tool='trim';if(pick?.type==='clip'){const o=place().find(o=>o.c.id===pick.id);const c=o.c;sheet(`<h3>Trim Clip</h3><div class="lab">Start</div><input class="line" id="ta" value="${fmt(c.in,1)}" aria-label="Start"><div class="lab">End</div><input class="line" id="tbx" value="${fmt(c.out,1)}" aria-label="End"><button class="btn" id="ok">Done</button>`);$('#ok').onclick=()=>{const a=parseT($('#ta').value),b=parseT($('#tbx').value),m=(VID[c.src]||AUD[c.src]).dur;if(a===null||b===null||b-a<.2||a<0||b>m+.05)return toast('Check the times');shut();tool=null;change(()=>{const k=clipP();k.in=a;k.out=Math.min(b,m)})};return}
+  silence:()=>change(()=>inRange(sel).forEach(c=>c.vol=0)),
+ trim:()=>{tool='trim';if(pick?.type==='clip'){const o=place().find(o=>o.c.id===pick.id);const c=o.c;sheet(`<h3>Trim Clip</h3><div class="lab">Start</div><input class="line" id="ta" value="${fmt(c.in,1)}" aria-label="Start"><div class="lab">End</div><input class="line" id="tbx" value="${fmt(c.out,1)}" aria-label="End"><button class="btn" id="ok">Done</button>`);$('#ok').onclick=()=>{const a=parseT($('#ta').value),b=parseT($('#tbx').value),m=VID[c.src]?.photo?600:(VID[c.src]||AUD[c.src]).dur;if(a===null||b===null||b-a<.2||a<0||b>m+.05)return toast('Check the times');shut();tool=null;change(()=>{const k=clipP();k.in=a;k.out=Math.min(b,m)})};return}
   sel={a:0,b:total()};pick=null;draw();toast('Drag the handles, then Apply Trim')},
  split:()=>{const o=clipAt(T);if(!o||T-o.a<.1||o.b-T<.1)return toast('Move the line to where you want the split');change(()=>{cutAt(T);pick=null})},
  fade:k=>{const i=()=>P.clips.find(c=>c.id===pick?.id)||P.clips[k==='fi'?0:P.clips.length-1];fadeSheet(i,[k])},
  cFade:()=>fadeSheet(clipP,['fi','fo']),
- volume:()=>{const t=pick?.type==='clip'?clipP():sel?null:P.clips[0];slider('Volume',Math.round((t?t.vol:1)*100),0,200,5,n=>change(()=>targets().forEach(c=>c.vol=n/100)),v=>v+'%')},
- cDel:()=>{if(P.clips.length<2)return toast('This is the only clip');change(()=>{const o=place().find(o=>o.c.id===pick.id);P.clips.splice(P.clips.indexOf(o.c),1);cutTexts(o.a,o.b);pick=null})},
+  cDel:()=>{if(P.clips.length<2)return toast('This is the only clip');change(()=>{const o=place().find(o=>o.c.id===pick.id);P.clips.splice(P.clips.indexOf(o.c),1);cutTexts(o.a,o.b);pick=null})},
  cMute:()=>change(()=>{const c=clipP();c.mute=!c.mute}),
- speed:()=>sheet(`<h3>Speed</h3><div class="chips">${[.25,.5,.75,1,1.25,1.5,2,3].map(s=>`<button class="chip ${clipP().speed===s?'on':''}" data-a="setSpeed" data-v="${s}">${s}×</button>`).join('')}</div>`),
- setSpeed:v=>{shut();change(()=>clipP().speed=+v)},
- crop:()=>slider('Crop',Math.round(clipP().crop*100),100,300,5,n=>change(()=>clipP().crop=n/100),v=>v+'%'),
+   crop:()=>slider('Crop',Math.round(clipP().crop*100),100,300,5,n=>change(()=>clipP().crop=n/100),v=>v+'%'),
  rotate:()=>change(()=>{const c=clipP();c.rot=(c.rot+90)%360}),
  move:v=>{const i=P.clips.findIndex(c=>c.id===pick.id),j=i+ +v;if(j<0||j>=P.clips.length)return toast(j<0?'Already first':'Already last');change(()=>{[P.clips[i],P.clips[j]]=[P.clips[j],P.clips[i]];T=place()[j].a})},
- shape:()=>sheet(`<h3>Shape</h3>${seg('setShape',P.shape,[['9:16','Tall'],['16:9','Wide'],['1:1','Square']])}`),
- setShape:v=>{shut();change(()=>P.shape=v)},
+  setShape:v=>{shut();change(()=>P.shape=v)},
  tAdd:()=>ask('Text','',v=>{if(!v.trim())return;const id=uid();change(()=>{P.texts.push({id,s:v.trim(),x:.5,y:.75,size:48,col:'#ffffff',font:'Classic',a:T,b:Math.min(total(),T+3)});if(total()-T<.5){const t=P.texts.at(-1);t.a=Math.max(0,total()-3);t.b=total();T=t.a}pick={id,type:'text'}})}),
  tEdit:()=>ask('Text',textP().s,v=>{if(v.trim())change(()=>textP().s=v.trim())}),
  tSize:()=>slider('Size',textP().size,20,140,2,n=>change(()=>textP().size=n),v=>v),
- tCol:()=>sheet(`<h3>Colour</h3><div class="chips">${COLS.map(c=>`<button class="sw ${textP().col===c?'on':''}" style="background:${c}" data-a="setCol" data-v="${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${textP().col}" aria-label="Any colour" onchange="A.setCol(this.value)"></div>`),
- setCol:v=>{shut();change(()=>textP().col=v)},
+  setCol:v=>{shut();change(()=>textP().col=v)},
  tFont:()=>sheet(`<h3>Font</h3><div class="chips">${Object.keys(FONTS).map(f=>`<button class="chip ${textP().font===f?'on':''}" style="font-family:${FONTS[f].replace(/"/g,'')}" data-a="setFont" data-v="${f}">${f}</button>`).join('')}</div>`),
  setFont:v=>{shut();change(()=>textP().font=v)},
- tTime:()=>{const t=textP();sheet(`<h3>Timing</h3><div class="lab">Appears</div><input class="line" id="ta" value="${fmt(t.a,1)}" aria-label="Appears"><div class="lab">Disappears</div><input class="line" id="tbx" value="${fmt(t.b,1)}" aria-label="Disappears"><button class="btn" id="ok">Done</button>`);$('#ok').onclick=()=>{const a=parseT($('#ta').value),b=parseT($('#tbx').value);if(a===null||b===null||b<=a||a>=total())return toast('Check the times');shut();change(()=>{const k=textP();k.a=a;k.b=Math.min(b,total())})}},
- tDel:()=>change(()=>{P.texts=P.texts.filter(t=>t.id!==pick.id);pick=null}),
+  tDel:()=>change(()=>{P.texts=P.texts.filter(t=>t.id!==pick.id);pick=null}),
  mVol:()=>slider('Music Volume',Math.round(P.music.vol*100),0,100,5,n=>change(()=>P.music.vol=n/100),v=>v+'%'),
  mFade:()=>fadeSheet(()=>P.music,['fi','fo']),
  mDel:()=>change(()=>{P.music=null;pick=null}),
- export:()=>{X={k:P.k,dur:total(),title:'Export',btn:'Export',name:P.name+' (edited)',verb:'Saving'};exportSheet()},
- res:v=>{D.vq.res=+v;save();exportSheet()},fps:v=>{D.vq.fps=+v;save();exportSheet()},fmt:v=>{D.aq.fmt=v;save();exportSheet()},rate:v=>{D.aq.rate=+v;save();exportSheet()},
- cancel:()=>{clearInterval(job.iv);job=null;cur=hist.pop()||'home';draw();toast('Cancelled. No file was made.')},
- jobOpen:()=>{hist=[];cur='home';job=null;draw();go('saved')},
- lock:()=>{$('#lock').hidden=false;lockDraw()},
+  res:v=>{D.vq.res=+v;save();exportSheet()},fps:v=>{D.vq.fps=+v;save();exportSheet()},fmt:v=>{D.aq.fmt=v;save();exportSheet()},rate:v=>{D.aq.rate=+v;save();exportSheet()},
+   lock:()=>{$('#lock').hidden=false;lockDraw()},
  unlock:()=>{$('#lock').hidden=true;if(job?.state==='done')A.jobOpen();else draw()}
 };
 function cutTexts(a,b){for(const q of P.over||[])if(q.a>=a-.001&&q.a<b&&q.b>b)q.skip=(q.skip||0)+b-q.a;const d=b-a,keep=t=>!(t.a>=a&&t.b<=b),move=t=>{const f=x=>x<=a?x:x>=b?x-d:a;t.a=f(t.a);t.b=f(t.b)};P.texts=P.texts.filter(keep);P.texts.forEach(move);P.over=(P.over||[]).filter(keep);P.over.forEach(move);P.marks=(P.marks||[]).filter(m=>m<a||m>b).map(m=>m>b?m-d:m);if(P.vp)P.vp=P.vp.filter(v=>v.t<a||v.t>b).map(v=>({...v,t:v.t>b?v.t-d:v.t}))}

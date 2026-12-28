@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -214,13 +215,14 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** mode: audio, video, image or any; several: more than one may be chosen. */
+        /** mode: audio, video, image, av (video or sound) or any; several: more than one may be chosen. */
         @JavascriptInterface
         public void pick(String mode, boolean several) {
             runOnUiThread(() -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
                 String[] types = mode.equals("audio") ? new String[]{"audio/*"} : mode.equals("video") ? new String[]{"video/*"}
-                        : mode.equals("image") ? new String[]{"image/*"} : new String[]{"video/*", "image/*"};
+                        : mode.equals("image") ? new String[]{"image/*"} : mode.equals("av") ? new String[]{"video/*", "audio/*"}
+                        : new String[]{"video/*", "image/*"};
                 i.setType(types.length == 1 ? types[0] : "*/*");
                 if (types.length > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, types);
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
@@ -280,6 +282,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String finished() {
             return ExportService.finished(MainActivity.this);
+        }
+
+        /** The phone's own touch buzz, so no vibration permission is needed. */
+        @JavascriptInterface
+        public void buzz(boolean light) {
+            runOnUiThread(() -> web.performHapticFeedback(light ? HapticFeedbackConstants.CLOCK_TICK : HapticFeedbackConstants.LONG_PRESS));
         }
 
         /** Unpacks a file's sound ahead of the screen asking for it. */

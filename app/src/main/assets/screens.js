@@ -18,7 +18,7 @@ function popup(anchor,items){const p=$('#pop'),app=$('#app').getBoundingClientRe
 $('#popshade').addEventListener('click',popClose);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pop]');if(b&&b.isConnected)popClose()});
 let holdT=null,held=false,holdAt=null;
-function holdMenu(el){const[k,id]=el.dataset.hold.split('|');held=true;el.classList.add('held');
+function itemMenu(el){const[k,id]=el.dataset.hold.split('|');held=true;el.classList.add('held');
  popup(el,k==='file'?[['play','Open','openFile',id],['share','Share','share',id],['edit','Rename','fRename',id],['bin','Delete','fDel',id]]:[['play','Open','openProj',id],['edit','Rename','pRename',id],['bin','Delete','delProj',id]])}
 document.addEventListener('pointerdown',e=>{held=false;const el=e.target.closest('[data-hold]');if(!el)return;holdAt=[e.clientX,e.clientY];holdT=setTimeout(()=>holdMenu(el),450)});
 document.addEventListener('pointermove',e=>{if(holdT&&Math.hypot(e.clientX-holdAt[0],e.clientY-holdAt[1])>10){clearTimeout(holdT);holdT=null}});
@@ -58,14 +58,39 @@ let picked=[];
 V.pick=()=>({top:head(PAGE[want]),html:`<button class="btn" data-a="phone">${ico('plus',22)}Choose From Phone</button>`});
 
 /* ---------- Export options: their own page ---------- */
-const sheet0=sheet,exportSheet0=exportSheet;
-exportSheet=function(){const real=sheet;sheet=h=>{X.html=h};try{exportSheet0()}finally{sheet=real}shut();if(cur==='options')draw();else go('options')};
+function audioQ(dur){const q=D.aq,lossy=q.fmt==='MP3'||q.fmt==='M4A',size=q.fmt==='WAV'?dur*176400:q.fmt==='FLAC'?dur*105000:dur*q.rate*125;
+ return`<div class="lab">Format</div>${seg('fmt',q.fmt,[['MP3','MP3'],['WAV','WAV'],['M4A','M4A'],['FLAC','FLAC']])}${already()}${lossy?`<div class="lab">Quality (kbps). Lower is a smaller file.</div>${seg('rate',q.rate,[64,96,128,192,256,320].map(r=>[r,r]))}`:''}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div>`}
+function exportSheet(){const q=D.vq,dur=X.dur;
+ if(X.k==='audio'){X.html=`<h3>${X.title}</h3>${audioQ(dur)}${D.aq.fmt!=='WAV'&&!X.names&&!X.src&&P?.k==='audio'?'<button class="btn o" data-a="meta">Song Details</button>':''}${timeRow()}${goneNote()}<button class="btn" data-a="doExport">${X.btn}</button>`;return showOptions()}
+ const top=Math.max(...P.clips.map(c=>VID[c.src].res))||1080,tf=Math.max(...P.clips.map(c=>VID[c.src].fps)),max=RES.find(r=>r>=top)||2160;
+ const res=Math.min(q.res,max),fps=Math.min(q.fps,tf>30?60:30);X.res=res;X.fps=fps;
+ const size=dur*(videoRate(res,fps)+192000)/8;
+ X.html=`<h3>${X.title}</h3><div class="lab">Resolution</div>${seg('res',res,RES.map(r=>[r,RN[r],r>max]))}<div class="lab">Frame Rate</div>${seg('fps',fps,[24,30,60].map(f=>[f,f,f>30&&tf<60]))}<div class="lab">${ico('compress',18)} Smaller File</div>${seg('small',D.small?1:0,[[0,'Off'],[1,'On']])}<div class="row"><span class="g sub">Expected Size</span><b>${MB(size)}</b></div>${timeRow()}${goneNote()}<button class="btn" data-a="doExport">${X.btn}</button>`;showOptions()}
+const showOptions=()=>{shut();if(cur==='options')draw();else go('options')};
 V.options=()=>{const d=document.createElement('div');d.innerHTML=X.html;const h=d.querySelector('h3'),b=d.querySelector('[data-a=doExport]'),title=h.textContent;h.remove();b.remove();b.style.margin='0';
  return{cls:'opts',top:head(title),html:(X.file?`<div class="card list">${X.file}</div>`:'')+d.innerHTML,foot:b.outerHTML}};
-const fileCard=(n,dur)=>`<div class="row">${ico('video',26)}<span class="g"><b>${esc(n)}</b><span class="sub">${fmt(dur)}</span></span></div>`;
-convertSheet=function(id){const v=VID[id];X={k:'audio',dur:v.dur,title:'Convert',btn:'Convert',name:v.n.replace(/\.\w+$/,'')+' (converted)',verb:'Converting',file:fileCard(v.n,v.dur)};exportSheet()};
-function extractPage(id){const v=VID[id];X={k:'audio',dur:v.dur,title:'Extract Audio',btn:'Extract',name:v.n.replace(/\.\w+$/,'')+' (extracted)',verb:'Extracting Audio',extract:true,file:fileCard(v.n,v.dur)};
- X.html=`<h3>Extract Audio</h3><div class="card list"><div class="row"><span class="g sub">Format</span><b>M4A, Original Sound</b></div><div class="row"><span class="g sub">Expected Size</span><b>${MB(v.dur*24000)}</b></div></div><button class="btn" data-a="doExport">Extract</button>`;go('options')}
+
+/* ---------- Expected time and time taken ---------- */
+const took=s=>s<60?Math.max(1,Math.round(s))+' sec':Math.floor(s/60)+' min '+Math.round(s%60)+' sec';
+/* a first guess, then corrected by how long past exports really took on this phone */
+function guess(){const d=X.dur;if(X.k!=='audio')return d*({480:.2,720:.3,1080:.5,1440:.9,2160:1.5}[X.res]||.5)*(X.fps===60?1.5:X.fps===24?.85:1);
+ return X.extract?d/(D.xf==='MP3'?15:100):d/(D.aq.fmt==='WAV'?30:15)}
+const calKey=()=>X.k!=='audio'?'v':X.extract&&D.xf!=='MP3'?'x':'a';
+const timeRow=()=>`<div class="row"><span class="g sub">Expected Time</span><b>About ${took(guess()*(D.cal?.[calKey()]||1))}</b></div>`;
+/* what type a file already is, for Convert */
+const typeOf=n=>(n.match(/\.(\w+)$/)?.[1]||'').toUpperCase();
+function already(){if(!X.from)return'';const f=D.aq.fmt,n=X.from.filter(t=>t===f).length;return n?`<div class="sub" role="status" style="margin-top:6px">${n===X.from.length?'Already '+f:n+(n===1?' file is':' files are')+' already '+f}</div>`:''}
+function goneNote(){if(X.src||X.srcs||!P)return'';const clips=P.clips.some(c=>GONE.has(c.src));
+ return sourcesOf(P).some(id=>GONE.has(id))?`<div class="card" role="alert"><b>File Missing</b><div class="sub">${clips?`Part of this export will be ${P.k==='audio'?'silent':'black'}.`:'Something used here was deleted, so it will be left out.'}</div></div>`:''}
+
+/* ---------- Convert and Extract Audio ---------- */
+const srcOf=id=>VID[id]?{n:VID[id].n,dur:VID[id].dur,ico:'video'}:{n:AUD[id].name,dur:AUD[id].dur,ico:'music'};
+const fileCard=(n,dur,i='video')=>`<div class="row">${ico(i,26)}<span class="g"><b>${esc(n)}</b><span class="sub">${fmt(dur)}</span></span></div>`;
+function convertSheet(id){const v=srcOf(id);X={k:'audio',src:id,dur:v.dur,title:'Convert',btn:'Convert',name:bare(v.n)+' (converted)',verb:'Converting',from:[typeOf(v.n)],file:fileCard(v.n,v.dur,v.ico)};exportSheet()}
+function extractPage(id){const v=VID[id];X={k:'audio',src:id,dur:v.dur,title:'Extract Audio',btn:'Extract',name:bare(v.n)+' (extracted)',verb:'Extracting Audio',extract:true,file:fileCard(v.n,v.dur)};drawExtract()}
+function drawExtract(){const mp3=D.xf==='MP3';
+ X.html=`<h3>Extract Audio</h3><div class="lab">Format</div><select class="line" id="xf" aria-label="Format"><option value="M4A"${mp3?'':' selected'}>M4A (original sound)</option><option value="MP3"${mp3?' selected':''}>MP3</option></select><div class="row"><span class="g sub">Expected Size</span><b>${MB(X.dur*(mp3?D.aq.rate*125:24000))}</b></div>${timeRow()}<button class="btn" data-a="doExport">Extract</button>`;showOptions()}
+document.addEventListener('change',e=>{if(e.target.id==='xf'){D.xf=e.target.value;save();drawExtract()}});
 /* ---------- What the file name says was done ---------- */
 function changes(){const c=P.clips,l=new Set();
  const srcs=new Set(c.filter(k=>k.src!=='sil').map(k=>k.src));if(srcs.size>1)l.add('joined');
@@ -118,9 +143,6 @@ function fadeItems(top,h){if(sel||menu!=='fade')return[];const l=place();
  const one=l.find(o=>o.c.id===pick?.id);if(one)return[{o:one.c,a:one.a,b:one.b,y:top+10,top,h}];
  if(P.k!=='audio'||!l.length)return[];const f=l[0],z=l.at(-1);
  return[{o:f.c,a:f.a,b:f.b,y:top+10,top,h,keys:['fi']},{o:z.c,a:z.a,b:z.b,y:top+10,top,h,keys:['fo']}]}
-const editor0=editor;
-editor=function(){const v=editor0();if(P.k==='video')v.html=v.html.replace(/(<canvas id="tl"[^>]*><\/canvas>)/,`<div class="tlwrap">$1<button id="addclip" data-a="addV" aria-label="Add clip">${ico('plus',24)}</button></div>`);return v};
-
 /* ---------- Permissions: one page, like My Food Hub's ---------- */
 const PERMS=[['mic','Microphone','Records your voice and voiceovers'],['note','Notifications','Shows progress and tells you when a file is ready']];
 const perms=()=>{try{return JSON.parse(N.perms())}catch(e){return{}}};
@@ -130,24 +152,17 @@ V.hello=()=>({top:'',html:`<div class="shield"><svg width="46" height="46" viewB
  foot:allOk()?'<button class="btn" style="margin:0" data-a="helloDone">Done</button>':'<div class="two"><button class="btn o" style="margin:0" data-a="helloDone">Not Now</button><button class="btn" style="margin:0" data-a="allowAll">Allow All</button></div>'});
 V.perms=()=>({top:head('Phone Permissions'),html:permList()+(allOk()?'':'<button class="btn" data-a="allowAll">Allow All</button>')});
 
-/* ---------- Loading: 0, 25, 50, 75, 100 with a gliding bar ---------- */
-const step=p=>Math.floor(p/25)*25;
+/* ---------- Loading: every 1%, with a gliding bar ---------- */
+const step=p=>Math.floor(p);
 function updJob(){if(!job)return;if(job.state!=='run'){if(cur==='job')draw();lockDraw();return}const b=$('#jb'),p=$('#jp');if(b){b.style.width=job.p+'%';p.textContent=step(job.p)+'%'}lockDraw()}
 function lockDraw(){const l=$('#lock');if(l.hidden||!job)return;const run=job.state==='run',key=job.state+step(job.p);if(l.dataset.k===key&&l.firstChild){const i=l.querySelector('.bar i');if(i)i.style.width=job.p+'%';return}l.dataset.k=key;
  l.innerHTML=`<div class="card" style="text-align:left"><div style="display:flex;gap:10px;align-items:center">${logo(28)}<b class="g">${job.state==='done'?'Your File Is Ready':job.state==='fail'?'Didn’t Save':job.verb}</b>${run?step(job.p)+'%':''}</div>${run?`<div class="bar"><i style="width:${job.p}%"></i></div>`:`<div class="sub">${job.state==='done'?'Tap to open '+esc(job.name):'Not enough storage.'}</div>`}<button class="btn" data-a="unlock">${job.state==='done'?'Open':'Unlock'}</button></div>`}
-const jobView1=jobView;
-jobView=function(){const v=jobView1();if(job.state==='run')v.html=v.html.replace(/(id="jp">)\d+%/,`$1${step(job.p)}%`);return v};
 /* ---------- Actions ---------- */
-const back0=A.back,fmusic=A.mFade;
 Object.assign(A,{
- back:()=>{popClose();if(cur==='options'){cur=hist.pop()||'home';return draw()}if(cur==='pick')picked=[];back0()},
  new:v=>{want=v;picked=[];go('pick')},
  pickC:v=>{picked=picked.includes(v)?picked.filter(x=>x!==v):[...picked,v];draw()},
- convertSel:()=>{if(!picked.length)return;if(picked.length===1)return convertSheet(picked[0]);X={k:'audio',dur:picked.reduce((a,i)=>a+VID[i].dur,0),title:`Convert ${picked.length} Videos`,btn:'Convert',name:picked.length+' files',verb:'Converting',names:picked.map(i=>VID[i].n.replace(/\.\w+$/,'')+' (converted)'),file:picked.map(i=>fileCard(VID[i].n,VID[i].dur)).join('')};exportSheet()},
- export:()=>{X={k:P.k,dur:total(),title:'Export',btn:'Export',name:`${P.name} (${suffix()})`,verb:'Saving'};exportSheet()},
- expSel:()=>{X={k:P.k,dur:sel.b-sel.a,title:'Export Part',btn:'Export Part',name:P.name+' (part)',verb:'Saving'};exportSheet()},
- jobOpen:()=>{for(const f of D.saved)f.when||=Date.now();save();hist=[];cur='home';job=null;draw();go('saved')},
- open:v=>{menu=v;retool()},
+  export:()=>{X={k:P.k,dur:total(),title:'Export',btn:'Export',name:`${P.name} (${suffix()})`,verb:'Saving'};exportSheet()},
+   open:v=>{menu=v;retool()},
  up:()=>{menu=null;retool()},
  toPoints:()=>{menu='points';retool()},
  editClip:()=>{const o=clipAt(T)||place()[0];if(!o)return;pick={id:o.c.id,type:'clip'};sel=null;draw()},
@@ -160,11 +175,12 @@ Object.assign(A,{
  helloDone:()=>{D.hello=1;save();cur='home';hist=[];draw()}
 });
 
-/* ---------- Home and help ---------- */
-const home0=V.home;
-V.home=()=>{const v=home0();v.top=v.top.replace('<h1 style="font-size:19px">','<h1 id="home-h" style="font-size:19px">');return v};
-const HELP=[['Audio','Drag to scroll. Tap Select, then drag the two round handles or tap a time to type it.'],['Video','Tap a clip, or Edit, for its tools. Drag text on the picture to move it.'],['Fades','Tap Fade, then drag the small dot inward, or tap Fade In or Fade Out to type a length.'],['Resize','Pick the new shape, then pinch and drag the picture. The video keeps its own shape.'],['Overlays','Drag text, watermark, PIP or cover on the picture. Pinch to resize.'],['Volume Points','Add points, then drag the pink dots up or down.'],['Even Out','Brings quiet and loud parts closer to the same loudness.'],['Saved Files','Tap to open. Press and hold for Share, Rename and Delete.'],['Markers','Flags on the timeline. With snapping on, the line and handles stick to them.'],['Text and Overlays','They stay with their clip when you move, trim or speed it up.'],['Trash','Items delete themselves after 30 days.'],['Saving','Always a new file. Your original is never changed.']];
-V.help=()=>({top:head('How It Works'),html:HELP.map(([a,b])=>`<h2>${a}</h2><div class="card">${b}</div>`).join('')});
-const settings0=V.settings;
-V.settings=()=>{const v=settings0();v.html=v.html.replace('Phone Permissions</b>',`Phone Permissions</b><span class="sub">${allOk()?'All allowed':'Not all allowed'}</span>`);v.html=v.html.replace(/(<button class="row" data-a="go" data-v="help">[\s\S]*?<\/button>)/,'$1'+row('Tool Guide','','go','guide'));return v};
-
+/* ---------- How It Works: search every description ---------- */
+const HELP=[['Convert','<b>Best for:</b> changing a file’s type, from a video or a sound file.<br>MP4 to MP3, MP4 to M4A, MP4 to WAV, MP4 to FLAC.<br>M4A to MP3, MP3 to M4A, MP3 to WAV, WAV to MP3, FLAC to MP3.<br>Pick several to convert them together.'],['Extract Audio','<b>Best for:</b> keeping a video’s sound exactly as it is.<br>MP4 to M4A (original sound), MP4 to MP3.'],['Edit Video','<b>Best for:</b> cutting, joining and changing videos.<br>MP4 and photos in, MP4 out.'],['Edit Audio','<b>Best for:</b> trimming, fading and joining sound.<br>Opens MP3, M4A, WAV and FLAC. Saves as MP3, M4A, WAV or FLAC.<br>Only changing the type? Use Convert.'],['Projects','<b>Best for:</b> carrying on with an edit. It appears here once you change something, and every change is saved as you go.'],['Saved Files','<b>Best for:</b> finding what you exported: MP4, MP3, M4A, WAV, FLAC and photos.<br>Tap to open. Press and hold for Share, Rename and Delete.'],['Audio','Drag to scroll. Tap Select, then drag the two round handles or tap a time to type it.'],['Video','Tap a clip, or Edit, for its tools. Drag text on the picture to move it.'],['Fades','Tap Fade, then drag the small dot inward, or tap Fade In or Fade Out to type a length.'],['Resize','Pick the new shape, then pinch and drag the picture. The video keeps its own shape.'],['Overlays','Drag text, watermark, PIP or cover on the picture. Pinch to resize.'],['Volume Points','Add points, then drag the pink dots up or down.'],['Even Out','Brings quiet and loud parts closer to the same loudness.'],['Markers','Flags on the timeline. With snapping on, the line and handles stick to them.'],['Text and Overlays','They stay with their clip when you move, trim or speed it up.'],['Trash','Items delete themselves after 30 days.'],['Saving','Always a new file. Your original is never changed.'],['Trim Handles','Tap a clip, then drag a white end. It snaps to the white line.'],['Moving Clips','Press and hold a clip, then drag it left or right. Undo takes back one move.'],['Missing Files','If an original was deleted, the project still opens. Its clip is black or silent.'],['Export Time','You see the expected time before exporting and the time it took after.'],['Trim Preview','While you drag a handle, the picture shows the cut and the clip shows its length.']];
+let hq='';
+const hCard=(a,b)=>`<h2>${a}</h2><div class="card">${b}</div>`;
+function helpList(){const q=fold(hq.trim()),hit=(a,b)=>!q||fold(a+' '+b.replace(/<[^>]*>/g,' ')).includes(q),main=HELP.filter(([a,b])=>hit(a,b)),seen=new Set(main.map(m=>m[0]));
+ const tools=q?Object.values(T_).filter(([,n,d])=>{if(seen.has(n)||!hit(n,d))return false;return seen.add(n)}).map(([,n,d])=>[n,d]):[];
+ return[...main,...tools].map(([a,b])=>hCard(a,b)).join('')||'<p class="empty">Nothing matches.</p>'}
+V.help=()=>({top:head('How It Works'),html:`<div class="search" style="flex:none;margin-bottom:6px">${ico('search',22)}<input id="hq" placeholder="Search" aria-label="Search How It Works" value="${esc(hq)}" autocomplete="off"></div><div id="hl">${helpList()}</div>`});
+document.addEventListener('input',e=>{if(e.target.id==='hq'){hq=e.target.value;$('#hl').innerHTML=helpList()}});

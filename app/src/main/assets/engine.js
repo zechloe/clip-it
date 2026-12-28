@@ -24,7 +24,7 @@ let busyOpening=false;
 async function loadAll(ids){toast('Opening…');const e=$('#toast');clearTimeout(tt);try{for(const id of ids)await load(id)}finally{e.classList.remove('on')}}
 
 /* ---------- Choosing files: the phone's own picker ---------- */
-const modeOf=w=>['audio','addA','music'].includes(w)?'audio':['convert','extract','pip'].includes(w)?'video':['wm','cover'].includes(w)?'image':'any';
+const modeOf=w=>['audio','addA','music'].includes(w)?'audio':w==='convert'?'av':['extract','pip'].includes(w)?'video':['wm','cover'].includes(w)?'image':'any';
 const many=w=>['video','audio','addV','addA','convert'].includes(w);
 chooser=mode=>{want=mode;N.pick(modeOf(mode),many(mode))};
 A.phone=()=>N.pick(modeOf(want),many(want));
@@ -34,49 +34,63 @@ window.nativePicked=async(list,failed)=>{if(busyOpening)return;
  if(!list.length){if(failed)cantOpen('Try an MP3, WAV, M4A, MP4 or photo.');return}
  const w=want;let ok=list;
  if(['video','addV'].includes(w))ok=list.filter(m=>m.k!=='audio');
- if(['convert','extract','pip'].includes(w))ok=list.filter(m=>m.k==='video');
+ if(['extract','pip'].includes(w))ok=list.filter(m=>m.k==='video');
+ if(w==='convert')ok=list.filter(m=>m.k!=='photo');
  if(['wm','cover'].includes(w))ok=list.filter(m=>m.k==='photo');
  if(['audio','addA','music'].includes(w))ok=list.filter(m=>m.hasA);
- if(!ok.length)return cantOpen(w==='extract'||w==='convert'?'Choose a video.':'That kind of file doesn’t fit here.');
+ if(!ok.length)return cantOpen(w==='extract'?'Choose a video.':w==='convert'?'Choose a video or a sound file.':'That kind of file doesn’t fit here.');
  busyOpening=true;
  try{await loadAll(ok.map(m=>m.id));used(w,ok)}
  catch(e){console.log('open failed',e.message||e);cantOpen('“'+esc(ok[0].n)+'” couldn’t be read. Try an MP3, WAV, M4A, MP4 or photo.')}
  finally{busyOpening=false}
  if(failed)toast('Some files couldn’t be read')};
 function used(w,l){const ids=l.map(m=>m.id),id=ids[0];
- if(w==='audio'){home0_();newAudio(id,l[0].n,true);if(ids.length>1)change(()=>{for(const i of ids.slice(1))P.clips.push({id:uid(),src:i,in:0,out:AUD[i].dur,vol:1})})}
+ if(w==='audio'){home0_();newAudio(ids,l[0].n,true)}
  else if(w==='video'){home0_();newVideo(ids,true);if(total()>600.5)toast('Videos up to 10 minutes work best')}
  else if(w==='addV')change(()=>{for(const i of ids)P.clips.push(vclip(i))});
  else if(w==='addA')change(()=>{for(const i of ids)P.clips.push({id:uid(),src:i,in:0,out:AUD[i].dur,vol:1})});
  else if(w==='music')change(()=>{P.music={src:id,n:bare(l[0].n),len:AUD[id].dur,vol:.6,fi:2,fo:2}});
  else if(w==='pip'){const v=VID[id];newOver({type:'pip',src:id,x:.72,y:.26,w:.4,vol:1,dur:v.dur})}
- else if(w==='convert'){const sound=l.filter(m=>m.hasA);if(!sound.length)return toast('No sound in that video');if(sound.length===1)return convertSheet(sound[0].id);picked=sound.map(m=>m.id);A.convertSel()}
+ else if(w==='convert'){const sound=l.filter(m=>m.hasA);if(!sound.length)return toast('No sound in that file');if(sound.length===1)return convertSheet(sound[0].id);picked=sound.map(m=>m.id);A.convertSel()}
  else if(w==='extract'){if(!l[0].hasA)return toast('No sound in that video');extractPage(id)}
  else if(w==='wm'){const before=wmStart||snap();wmStart=null;if(!P.wm)P.wm={pos:'br',size:.22,op:.6,count:3,x:.5,y:.5};P.wm.src=id;wmSheet(before)}
  else if(w==='cover'){const i=IMGS[id],k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
   (P.meta||(P.meta={})).cover=c.toDataURL('image/jpeg',.9);keepProj();A.meta()}}
 /* shared into Clip It from another app */
+let sharedIn=[];
+const askOpen=(l,opts)=>{sharedIn=l;sheet(`<h3>${l.length>1?l.length+' files':esc(l[0].n)}</h3>${opts.map(([v,n],i)=>`<button class="btn${i?' o':''}" data-a="shAs" data-v="${v}">${n}</button>`).join('')}`)};
 window.nativeShared=async(list,failed)=>{if(!list.length)return failed&&cantOpen('Try an MP3, WAV, M4A, MP4 or photo.');
  shut();popClose();stop();
  const a=list.filter(m=>m.k==='audio'),v=list.filter(m=>m.k!=='audio');
- if(a.length){want='audio';return nativePicked(a,failed)}
- if(v.length===1&&v[0].k==='video'&&v[0].hasA){sharedOne=v[0];return sheet(`<h3>${esc(v[0].n)}</h3><button class="btn" data-a="shAs" data-v="video">Edit Video</button><button class="btn o" data-a="shAs" data-v="convert">Convert</button><button class="btn o" data-a="shAs" data-v="extract">Extract Audio</button>`)}
+ if(a.length){askOpen(a,[['audio','Edit Audio'],['convert','Convert']]);if(failed)toast('Some files couldn’t be read');return}
+ if(v.length===1&&v[0].k==='video'&&v[0].hasA)return askOpen(v,[['video','Edit Video'],['convert','Convert'],['extract','Extract Audio']]);
  want='video';nativePicked(v,failed)};
-let sharedOne=null;
-A.shAs=w=>{shut();want=w;nativePicked([sharedOne],false)};
+A.shAs=w=>{shut();want=w;nativePicked(sharedIn,false)};
 
 /* ---------- Opening a project again ---------- */
-const open0=open;
+/* a deleted original gets a black or silent stand-in; the project keeps pointing at the original */
+const GONE=new Set();
+let blank=null;
+function black(){if(!blank){blank=document.createElement('canvas');blank.width=640;blank.height=360;const x=blank.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,640,360)}return blank}
+const forget=id=>{delete loading[id];delete VID[id];delete AUD[id];delete IMGS[id]};
+function standIn(p,id){forget(id);GONE.add(id);sndCache.clear();
+ const dur=Math.max(1,...p.clips.filter(c=>c.src===id).map(c=>c.out),p.music?.src===id?p.music.len:0,...(p.over||[]).filter(q=>q.src===id).map(q=>(q.skip||0)+q.b-q.a));
+ const seen=p.k==='video'&&(p.clips.some(c=>c.src===id)||(p.over||[]).some(q=>q.src===id&&q.type==='pip'));
+ if(seen)VID[id]={id,n:'File Missing',dur,res:0,fps:30,img:black(),thumb:black(),gone:1};
+ if(!seen&&p.wm?.src!==id||p.music?.src===id)AUD[id]={data:new Float32Array(Math.ceil(dur*8000)),sr:8000,dur,gone:1}}
+function sayMissing(){const n=P.clips.filter(c=>GONE.has(c.src)).length,audio=P.k==='audio';
+ sheet(`<h3>File Missing</h3><p>${!n?'A file used here was deleted. It has been left out.':n===1?`One clip’s file was deleted. ${audio?'It is silent.':'It shows as black.'}`:`${n} clips use a deleted file. ${audio?'They are silent.':'They show as black.'}`}</p><button class="btn" data-a="shut">OK</button>`)}
 A.openProj=async v=>{const p=D.projects.find(p=>p.id===v);if(!p||busyOpening)return;busyOpening=true;
- try{await loadAll(sourcesOf(p));P=JSON.parse(JSON.stringify(p));open0()}
- catch(e){cantOpen('An original file couldn’t be found. It may have been moved or deleted.')}finally{busyOpening=false}};
+ try{const here=[];for(const id of sourcesOf(p)){if(!meta(id))standIn(p,id);else{if(GONE.delete(id))forget(id);here.push(id)}}
+  await loadAll(here);P=JSON.parse(JSON.stringify(p));open();if(sourcesOf(p).some(id=>GONE.has(id)))sayMissing()}
+ catch(e){console.log('reopen failed',e.message||e);cantOpen('An original file couldn’t be read.')}finally{busyOpening=false}};
 
 /* ---------- Watermark, song cover, any colour ---------- */
 let wmStart=null;
 A.wm=()=>{const before=snap();if(P.wm)return wmSheet(before);wmStart=before;want='wm';N.pick('image',false)};
 A.wmPhone=()=>{want='wm';wmStart=wmBefore;N.pick('image',false)};
 A.meta=()=>{const m=P?.meta||{};sheet(`<h3>Song Details</h3><div class="lab">Title</div><input class="line" id="mt" value="${esc(m.title||'')}" aria-label="Title"><div class="lab">Artist</div><input class="line" id="ma" value="${esc(m.artist||'')}" aria-label="Artist">${m.cover?`<div class="center"><img src="${m.cover}" alt="Cover" style="max-width:96px;max-height:96px;border-radius:8px;margin-top:8px"></div>`:''}<button class="btn o" data-a="coverPick">${m.cover?'Change Cover':'Choose Cover'}</button><button class="btn" id="ok">Done</button>`);
- const keep=()=>{P.meta={...P.meta,title:$('#mt').value,artist:$('#ma').value};keepProj()};
+ const keep=()=>{const t=$('#mt').value,ar=$('#ma').value;if(t||ar||P.meta){P.meta={...P.meta,title:t,artist:ar};keepProj()}};
  $('#ok').onclick=()=>{keep();exportSheet()};
  A.coverPick=()=>{keep();want='cover';N.pick('image',false)}};
 const hsl=(h,s,l)=>{const f=n=>{const k=(n+h/30)%12,a=s*Math.min(l,1-l);return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)};
@@ -89,7 +103,7 @@ A.anyColour=v=>{const[act,cur_]=v.split(','),[h,s,l]=toHsl(cur_);
 /* ---------- Sound preview, matching what gets saved ---------- */
 function clipBuf(c){const a=AUD[c.src],sp=c.speed||1,r=Math.pow(2,(c.semi||0)/12),key=[c.src,c.in,c.out,sp,r,!!c.rev].join();let b=sndCache.get(key);
  if(!b){let d=a.data.subarray(c.in*a.sr|0,c.out*a.sr|0);if(c.rev)d=d.slice().reverse();d=resample(stretch(d,r/sp),r);b=ac().createBuffer(1,Math.max(1,d.length),a.sr);b.copyToChannel(new Float32Array(d),0);if(sndCache.size>30)sndCache.clear();sndCache.set(key,b)}return b}
-const audible=o=>AUD[o.c.src]&&!o.c.mute&&!o.c.still&&o.c.vol>0;
+const audible=o=>AUD[o.c.src]&&!AUD[o.c.src].gone&&!o.c.mute&&!o.c.still&&o.c.vol>0;
 function play(from,to){stop();ac().resume();const L=total();if(!L)return;T=from??(T>=L-.05?0:T);stopAt=to??L;playing=true;c0=ac().currentTime+.05;t0=T;
  const list=place();
  list.forEach((o,i)=>{o.xo=list[i+1]?.x||0;const a=Math.max(o.a,T),b=Math.min(o.b,stopAt);if(b<=a||!audible(o))return;const s=ac().createBufferSource(),g=chain(o.c);s.buffer=clipBuf(o.c);ramped(g,c0+a-T,b-a,t=>o.c.vol*gainAt(o,a+t));s.connect(g);s.start(c0+a-T,a-o.a,b-a);nodes.push(s)});
@@ -106,7 +120,7 @@ function slice(o,a,b){const c=o.c,sp=c.speed||1,lo=Math.max(o.a,a),hi=Math.min(o
 function audioPlan(a,b){const list=place(),tracks=[];
  list.forEach((o,i)=>{o.xo=list[i+1]?.x||0;const s=audible(o)&&slice(o,a,b);if(!s)return;const c=o.c;
   tracks.push({id:c.src,in:s.in,out:s.out,at:s.lo-a,len:s.hi-s.lo,speed:s.sp,semi:c.semi||0,rev:!!c.rev,bass:c.bass||0,treble:c.treble||0,noise:c.noise||0,pan:c.pan||0,mono:!!c.mono,env:envelope(s.hi-s.lo,d=>c.vol*gainAt(o,s.lo+d))})});
- if(P.k==='video'){const m=P.music,add=(id,from,to,skip,fn)=>{const lo=Math.max(from,a),hi=Math.min(to,b);if(hi-lo<.005||!AUD[id])return;tracks.push({id,in:lo-from+skip,out:hi-from+skip,at:lo-a,len:hi-lo,env:envelope(hi-lo,d=>fn(lo+d))})};
+ if(P.k==='video'){const m=P.music,add=(id,from,to,skip,fn)=>{const lo=Math.max(from,a),hi=Math.min(to,b);if(hi-lo<.005||!AUD[id]||AUD[id].gone)return;tracks.push({id,in:lo-from+skip,out:hi-from+skip,at:lo-a,len:hi-lo,env:envelope(hi-lo,d=>fn(lo+d))})};
   if(m&&m.vol>0)add(m.src,0,Math.min(m.len,total()),0,t=>m.vol*ramp(t,0,musicEnd(),m.fi,m.fo));
   for(const q of P.over||[])if(q.src&&(q.vol??1)>0)add(q.src,q.a,q.b,q.skip||0,()=>q.vol??1)}
  return{dur:b-a,tracks}}
@@ -116,50 +130,47 @@ function sizeFor(res){const[W,H]=frameSize(),k=res/Math.min(W,H);return{W,H,w:Ma
 /* "Smaller File": the lowest rate that should still look good, never above what the videos already use */
 const SMALL={480:1.2e6,720:2.5e6,1080:4e6,1440:7e6,2160:1.5e7};
 function videoRate(res,fps){const f=fps===60?1.5:fps===24?.85:1;if(!D.small)return Math.round(VBR[res]*f);
- const own=P.clips.map(c=>VID[c.src]).filter(v=>v&&!v.photo),known=own.length&&own.every(v=>v.br);
+ const own=P.clips.map(c=>VID[c.src]).filter(v=>v&&!v.photo&&!v.gone),known=own.length&&own.every(v=>v.br);
  return Math.round(Math.max(150000,Math.min(SMALL[res]*f,known?Math.max(...own.map(v=>v.br))-128000:Infinity)))}
 function videoPlan(a,b,res,fps){const{W,H,w,h}=sizeFor(res),seg=[];
  for(const o of place()){const s=slice(o,a,b);if(!s)continue;const c=o.c;
-  seg.push({id:c.src,at:s.lo-a,len:s.hi-s.lo,in:s.in,out:s.out,speed:s.sp,rev:!!c.rev,still:!!c.still,stillAt:c.at||0,rot:c.rot||0,fx:!!c.fx,z:c.z||1,px:c.px||0,py:c.py||0,fi:Math.min(c.fi||0,o.b-o.a),fo:Math.min(c.fo||0,o.b-o.a),fa:o.a-a,fb:o.b-a})}
+  seg.push({id:c.src,gone:GONE.has(c.src),at:s.lo-a,len:s.hi-s.lo,in:s.in,out:s.out,speed:s.sp,rev:!!c.rev,still:!!c.still,stillAt:c.at||0,rot:c.rot||0,fx:!!c.fx,z:c.z||1,px:c.px||0,py:c.py||0,fi:Math.min(c.fi||0,o.b-o.a),fo:Math.min(c.fo||0,o.b-o.a),fa:o.a-a,fb:o.b-a})}
  const inside=q=>q.b>a+.005&&q.a<b-.005,over=(P.over||[]).filter(inside),layers=[],span=q=>({from:Math.max(0,q.a-a),to:Math.min(b,q.b)-a});
  for(const q of over)if(q.type==='box')layers.push({...span(q),png:layer(w,h,W,x=>drawBox(x,q,overBox(q,W,H)))});
  for(const t of P.texts.filter(inside))layers.push({...span(t),png:layer(w,h,W,(x,k)=>drawText(x,t,W,H,k))});
  if(P.wm&&IMGS[P.wm.src])layers.push({from:0,to:b-a,png:layer(w,h,W,x=>drawWm(x,W,H))});
- const pips=over.filter(q=>q.type==='pip').map(q=>({id:q.src,...span(q),skip:(q.skip||0)+Math.max(0,a-q.a),x:q.x,y:q.y,w:q.w}));
+ const pips=over.filter(q=>q.type==='pip'&&!GONE.has(q.src)).map(q=>({id:q.src,...span(q),skip:(q.skip||0)+Math.max(0,a-q.a),x:q.x,y:q.y,w:q.w}));
  return{w,h,fps,dur:b-a,bg:P.bg||'#000000',bitrate:videoRate(res,fps),max:D.small?Math.round((b-a)*(videoRate(res,fps)+192000)/8*1.2):0,seg,pips,layers,audio:audioPlan(a,b)}}
 
 /* ---------- Saving ---------- */
-const convert0=convertSheet,extract0=extractPage,parts0=partsExport;
-convertSheet=id=>{convert0(id);X.src=id};
-extractPage=id=>{extract0(id);X.src=id};
-A.convertSel=()=>{if(!picked.length)return;if(picked.length===1)return convertSheet(picked[0]);const ids=[...picked];X={k:'audio',srcs:ids,dur:ids.reduce((a,i)=>a+VID[i].dur,0),title:`Convert ${ids.length} Videos`,btn:'Convert',name:ids.length+' files',verb:'Converting',names:ids.map(i=>bare(VID[i].n)+' (converted)'),file:ids.map(i=>fileCard(VID[i].n,VID[i].dur)).join('')};exportSheet()};
-partsExport=n=>{const marks=(P.marks||[]).filter(m=>m>.2&&m<total()-.2),cuts=marks.length+1===n&&X?.atMarks?[0,...marks,total()]:Array.from({length:n+1},(_,i)=>total()*i/n);parts0(n);X.cuts=cuts};
-A.partsMk=()=>{shut();const marks=(P.marks||[]).filter(m=>m>.2&&m<total()-.2);if(!marks.length)return toast('Add markers first');parts0(marks.length+1);X.cuts=[0,...marks,total()]};
+A.convertSel=()=>{if(!picked.length)return;if(picked.length===1)return convertSheet(picked[0]);const ids=[...picked],l=ids.map(srcOf);X={k:'audio',srcs:ids,dur:l.reduce((a,v)=>a+v.dur,0),title:`Convert ${ids.length} Files`,btn:'Convert',name:ids.length+' files',verb:'Converting',names:l.map(v=>bare(v.n)+' (converted)'),from:l.map(v=>typeOf(v.n)),file:l.map(v=>fileCard(v.n,v.dur,v.ico)).join('')};exportSheet()};
+A.partsMk=()=>{shut();const marks=(P.marks||[]).filter(m=>m>.2&&m<total()-.2);if(!marks.length)return toast('Add markers first');partsExport(marks.length+1,[0,...marks,total()])};
 A.expSel=()=>{X={k:P.k,range:[sel.a,sel.b],dur:sel.b-sel.a,title:'Export Part',btn:'Export Part',name:P.name+' (part)',verb:'Saving'};exportSheet()};
 function inUse(n,taken){return taken.has(n)||D.saved.some(f=>f.n===n)}
 function freeName(n,taken){const dot=n.lastIndexOf('.');let m=n,i=2;while(inUse(m,taken))m=n.slice(0,dot)+' '+(i++)+n.slice(dot);taken.add(m);return m}
-const wholeOf=id=>({dur:VID[id].dur,tracks:[{id,in:0,out:VID[id].dur,at:0,len:VID[id].dur,env:[1,1]}]});
-function buildSpec(){const a=X.k==='audio',fmt_=D.aq.fmt,ext=X.extract?'m4a':a?fmt_.toLowerCase():'mp4',taken=new Set(),names=(X.names||[X.name]).map(n=>freeName(Store_clean(n)+'.'+ext,taken));
- const lossy=['MP3','M4A'].includes(fmt_),info=X.extract?'M4A · '+fmt(X.dur):a?`${fmt_}${lossy?' '+D.aq.rate:''} · ${fmt(X.dur)}`:`${RN[X.res]} · ${X.fps} fps · ${fmt(X.dur)}`;
+const wholeOf=id=>{const d=(VID[id]||AUD[id]).dur;return{dur:d,tracks:[{id,in:0,out:d,at:0,len:d,env:[1,1]}]}};
+function buildSpec(){const a=X.k==='audio',mp3=X.extract&&D.xf==='MP3',asIs=X.extract&&!mp3,fmt_=mp3?'MP3':D.aq.fmt,ext=asIs?'m4a':a?fmt_.toLowerCase():'mp4',taken=new Set(),names=(X.names||[X.name]).map(n=>freeName(Store_clean(n)+'.'+ext,taken));
+ const lossy=['MP3','M4A'].includes(fmt_),info=asIs?'M4A · '+fmt(X.dur):a?`${fmt_}${lossy?' '+D.aq.rate:''} · ${fmt(X.dur)}`:`${RN[X.res]} · ${X.fps} fps · ${fmt(X.dur)}`;
  let need=0;
- const outputs=names.map((name,i)=>{const o={name,kind:X.k,format:X.extract?'EXTRACT':a?fmt_:'MP4',kbps:D.aq.rate};
-  if(X.extract){o.id=X.src;need=Math.max(need,X.dur*40000)}
+ const outputs=names.map((name,i)=>{const o={name,kind:X.k,format:asIs?'EXTRACT':a?fmt_:'MP4',kbps:D.aq.rate};
+  if(asIs){o.id=X.src;need=Math.max(need,X.dur*40000)}
   else if(a){const whole=X.srcs?X.srcs[i]:X.src;
    if(whole)o.plan=wholeOf(whole);
    else{const r=X.cuts?[X.cuts[i],X.cuts[i+1]]:X.range||[0,total()];o.plan=audioPlan(...r);if(P.meta&&fmt_!=='WAV'&&!X.names)o.meta=P.meta}
    need=Math.max(need,o.plan.dur*(fmt_==='WAV'?176400:fmt_==='FLAC'?150000:D.aq.rate*125)+o.plan.dur*530000)}
   else{const r=X.range||[0,total()];o.plan=videoPlan(r[0],r[1],X.res,X.fps);need=o.plan.dur*((o.plan.bitrate+192000)/8+530000)}
   return o});
- return{verb:X.verb,name:names.length>1?names.length+' files':names[0],info,need:Math.round(need),outputs}}
+ return{raw:guess(),cal:calKey(),verb:X.verb,name:names.length>1?names.length+' files':names[0],info,need:Math.round(need),outputs}}
 const Store_clean=n=>n.replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim()||'Clip';
 let lastSpec=null,poll=null;
-function startJob(spec){lastSpec=spec;job={verb:spec.verb,name:spec.name,info:spec.info,p:0,state:'run'};N.export(JSON.stringify(spec));go('job');watch()}
+function startJob(spec){lastSpec=spec;job={verb:spec.verb,name:spec.name,info:spec.info,raw:spec.raw,cal:spec.cal,p:0,state:'run'};N.export(JSON.stringify(spec));go('job');watch()}
 function watch(){clearInterval(poll);poll=setInterval(check,250)}
 function collect(){let l=[];try{l=JSON.parse(N.finished())}catch(e){}if(!l.length)return;for(const f of l)if(!D.saved.some(s=>s.uri===f.uri))D.saved.unshift({id:uid(),n:f.n,uri:f.uri,k:f.k,info:f.info,when:f.when});save()}
 function check(){const s=JSON.parse(N.job());collect();if(!job){clearInterval(poll);return}
  if(s.state==='run'){job.p=s.p||0;return updJob()}
  clearInterval(poll);N.jobForget();
- if(s.state==='done'){job.state='done';job.p=100;job.results=s.results;job.kind=s.results[0]?.k;job.name=s.results.length>1?s.results.length+' files':s.results[0]?.n||job.name;if(cur!=='job')toast('Your File Is Ready')}
+ if(s.state==='done'){job.state='done';job.p=100;job.took=s.took||0;
+  if(job.took>2&&job.raw>0){D.cal=D.cal||{};D.cal[job.cal]=clamp(((D.cal[job.cal]||1)+job.took/job.raw)/2,.05,30);save()}job.results=s.results;job.kind=s.results[0]?.k;job.name=s.results.length>1?s.results.length+' files':s.results[0]?.n||job.name;if(cur!=='job')toast('Your File Is Ready')}
  else if(s.state==='fail'){job.state='fail';job.msg=s.message;if(cur!=='job'){hist.push(cur);cur='job'}}
  else{job=null;return}
  updJob()}
@@ -177,7 +188,7 @@ A.share=id=>{shut();const f=fileOf(id),l=f?[f]:job?.results||[];if(!l.length||!N
 A.shareMany=ids=>{const l=ids.map(fileOf).filter(Boolean);if(!l.length||!N.share(JSON.stringify(l.map(x=>x.uri)),l[0].n))cantFind()};
 A.jobOpen=()=>{const r=job?.results||[];if(r.length===1){if(!N.open(r[0].uri,r[0].n))cantFind();return}hist=[];cur='home';job=null;draw();go('saved')};
 A.fRename=id=>{const f=fileOf(id),dot=f.n.lastIndexOf('.');ask('Name',f.n.slice(0,dot),n=>{const name=Store_clean(n)+f.n.slice(dot);if(!n.trim()||name===f.n)return;const got=N.rename(f.uri,name);if(!got)return toast('Couldn’t rename it');f.n=got;save();draw()})};
-A.still=()=>{const res=Math.min(2160,VID[clipAt(T).c.src].res),{W,H,w,h}=sizeFor(res),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.scale(w/W,h/H);drawFrame(x,W,H,false);
+A.still=()=>{const res=Math.min(2160,VID[clipAt(T).c.src].res||1080),{W,H,w,h}=sizeFor(res),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.scale(w/W,h/H);drawFrame(x,W,H,false);
  const s=N.saveImage(freeName(Store_clean(P.name)+' (frame).jpg',new Set()),c.toDataURL('image/jpeg',.95));if(!s)return toast('Couldn’t save the photo');const f=JSON.parse(s);
  D.saved.unshift({id:uid(),n:f.n,uri:f.uri,k:'photo',info:'Photo at '+fmt(T,1),when:Date.now()});save();toast('Saved as a photo')};
 

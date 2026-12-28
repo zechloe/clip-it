@@ -38,6 +38,7 @@ public class ExportService extends Service {
     private static JSONObject spec;
     private static Job job;
     private static String state = "none", message = "";
+    private static long begun, ended;
     private static JSONArray results = new JSONArray();
 
     static synchronized boolean busy() {
@@ -49,6 +50,7 @@ public class ExportService extends Service {
         spec = new JSONObject(json);
         job = new Job();
         state = "run";
+        begun = android.os.SystemClock.elapsedRealtime();
         message = "";
         results = new JSONArray();
         c.startForegroundService(new Intent(c, ExportService.class));
@@ -59,6 +61,7 @@ public class ExportService extends Service {
         JSONObject o = new JSONObject();
         o.put("state", state).put("message", message).put("results", results);
         if (job != null) o.put("p", job.progress * 100);
+        if ("done".equals(state)) o.put("took", (ended - begun) / 1000.0);
         if (spec != null) o.put("verb", spec.optString("verb")).put("name", spec.optString("name")).put("info", spec.optString("info"));
         return o.toString();
     }
@@ -97,6 +100,7 @@ public class ExportService extends Service {
     private static synchronized void end(String s, String m) {
         state = s;
         message = m;
+        ended = android.os.SystemClock.elapsedRealtime();
     }
 
     @Override

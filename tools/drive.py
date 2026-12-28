@@ -434,8 +434,13 @@ def _():
     q = sh("content query --uri content://media/external/audio/media --projection _id:_display_name | grep picked | head -1")
     i = q.split("_id=")[1].split(",")[0]
     sh("am start -n %s/.MainActivity -a android.intent.action.SEND -t audio/mp4 --grant-read-uri-permission -d content://media/external/audio/media/%s --eu android.intent.extra.STREAM content://media/external/audio/media/%s" % (A, i, i))
+    wait(p, "!$('#sheet').hidden&&!busyOpening", 40)
+    check("shared sound asks what to do", p.js("[...document.querySelectorAll('#sheet [data-a=shAs]')].map(b=>b.textContent)") == ["Edit Audio", "Convert"], p.js("$('#sheet').textContent"))
+    shot("19-shared-choice")
+    p.js("A.shAs('audio');1")
     wait(p, "cur==='edit'&&!busyOpening", 40)
     check("shared file opens", True)
+    p.js("change(()=>P.clips[0].fi=1);1")
 
 @step("open with")
 def _():
@@ -447,6 +452,8 @@ def _():
     q = sh("content query --uri content://media/external/audio/media --projection _id:_display_name | grep picked | head -1")
     i = q.split("_id=")[1].split(",")[0]
     sh("am start -n %s/.MainActivity -a android.intent.action.VIEW -t audio/mp4 --grant-read-uri-permission -d content://media/external/audio/media/%s" % (A, i))
+    wait(p, "!$('#sheet').hidden&&!busyOpening", 40)
+    p.js("A.shAs('audio');1")
     wait(p, "cur==='edit'&&!busyOpening", 40)
     check("Open with opens the file", p.js("P.name.startsWith('picked')"), p.js("P.name"))
 
@@ -456,6 +463,95 @@ def _():
     for name in ("settings", "trash", "help", "guide", "projects", "look", "perms"):
         p.js("hist=['home'];cur='home';go('%s');1" % name)
         shot("30-" + name)
+
+def touch(kind, x=0, y=0):
+    p.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if kind == "touchEnd" else [{"x": x, "y": y}]})
+
+def drag(x0, y0, x1, hold=0.0):
+    touch("touchStart", x0, y0)
+    time.sleep(hold)
+    for i in range(1, 9):
+        touch("touchMove", x0 + (x1 - x0) * i / 8, y0)
+        time.sleep(0.05)
+    touch("touchEnd")
+    time.sleep(0.6)
+
+def brightness(path, t):
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", path, "-frames:v", "1", "-vf", "scale=1:1,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+    return r.stdout[0] if r.stdout else -1
+
+@step("projects only after a change")
+def _():
+    home()
+    before = p.js("D.projects.length")
+    give("video", "wide.mp4")
+    p.js("A.leave();1")
+    check("just opening adds no project", p.js("D.projects.length") == before, (before, p.js("D.projects.length")))
+
+@step("drag and trim")
+def _():
+    home()
+    give("video", "wide.mp4", "tall.mp4", "side.mp4")
+    ids = p.js("P.clips.map(c=>c.src)")
+    r = p.js("(()=>{const b=$('#tl').getBoundingClientRect();return[b.x+b.width/2,b.y+48,b.width,pps]})()")
+    drag(r[0] + 40, r[1], r[0] + 190, hold=0.8)
+    got = p.js("P.clips.map(c=>c.src)")
+    check("press and hold moves a clip", got == ids[1:] + ids[:1], (ids, got))
+    shot("40-moved")
+    p.js("A.undo();1")
+    check("undo takes back the move", p.js("P.clips.map(c=>c.src)") == ids)
+    p.js("pick={id:P.clips[0].id,type:'clip'};T=4;draw();1")
+    time.sleep(1)
+    edge = p.js("$('#tl').getBoundingClientRect().width/2+(clipLen(P.clips[0])-T)*pps+8")
+    shot("41-handles")
+    drag(edge, r[1], r[0] + 4)
+    out = p.js("P.clips[0].out")
+    check("white handle trims and snaps to the line", abs(out - 4) < 0.05, out)
+
+@step("deleted original")
+def _():
+    home()
+    for n in ("gone.mp4", "gone.mp3"):
+        adb("push", "media/wide.mp4" if n.endswith("mp4") else "media/tone.mp3", "/sdcard/Android/data/%s/files/%s" % (A, n))
+    give("video", "wide.mp4", "gone.mp4")
+    give("music", "gone.mp3")
+    p.js("change(()=>P.music.vol=.5);1")
+    pid = p.js("P.id")
+    p.js("A.leave();1")
+    sh("rm /sdcard/Android/data/%s/files/gone.mp4 /sdcard/Android/data/%s/files/gone.mp3" % (A, A))
+    p.js("A.openProj('%s');1" % pid)
+    wait(p, "cur==='edit'&&!busyOpening", 40)
+    check("says a file is missing", "File Missing" in p.js("$('#sheet').textContent"), p.js("$('#sheet').textContent"))
+    shot("42-missing")
+    p.js("shut();D.vq={res:480,fps:30};A.export();1")
+    check("export warns", "will be black" in p.js("$('#view').textContent"), p.js("$('#view').textContent"))
+    shot("43-warning")
+    n = save("with a missing file", 600)
+    path, info = pull("Movies", n[0])
+    a, b = brightness(path, 2), brightness(path, 9)
+    check("only the missing clip is black", abs(seconds(info) - 12) < 0.3 and a > 40 and 0 <= b < 25, (seconds(info), a, b))
+
+@step("convert sound files and extract MP3")
+def _():
+    home()
+    p.js("A.new('convert');D.aq.fmt='MP3';D.aq.rate=192;1")
+    give("convert", "voice.m4a")
+    check("Convert takes a sound file", p.js("cur") == "options", p.js("cur"))
+    shot("44-convert-sound")
+    n = save("m4a to mp3")
+    path, info = pull("Music", n[0])
+    check("M4A became MP3", stream(info, "audio")["codec_name"] == "mp3" and abs(seconds(info) - 6) < 0.2, (n, seconds(info)))
+    home()
+    p.js("A.new('extract');D.xf='MP3';1")
+    give("extract", "wide.mp4")
+    shot("45-extract")
+    n = save("extract as MP3")
+    path, info = pull("Music", n[0])
+    check("extract as MP3", n[0].endswith(".mp3") and stream(info, "audio")["codec_name"] == "mp3" and abs(seconds(info) - 6) < 0.2, (n, seconds(info)))
+    p.js("D.xf='M4A';save();1")
+    p.js("go('help');$('#hq').value='m4a to mp3';$('#hq').dispatchEvent(new Event('input',{bubbles:true}));1")
+    check("search finds Convert", p.js("[...document.querySelectorAll('#hl h2')].map(e=>e.textContent)") == ["Convert"])
+    shot("46-help-search")
 
 @step("closing and reopening")
 def _():

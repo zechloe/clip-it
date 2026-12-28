@@ -35,7 +35,7 @@ const T_={
  marks:['marker','Markers','Drops a flag on the timeline. The line and handles can stick to it.'],
  parts:['parts','Split Files','Saves one long recording as several files.'],
  dup:['join','Duplicate','Makes a second copy of the clip right after it.'],
- left:['left','Move Left','Moves the clip earlier.'],
+ left:['left','Move Left','Moves the clip earlier. You can also press and hold a clip and drag it.'],
  right:['right','Move Right','Moves the clip later.'],
  play:['play','Play','Plays or pauses.'],
  zin:['zin','Zoom In','Stretches the timeline to show more detail.'],
@@ -83,8 +83,6 @@ Object.assign(A,{
  gTab:v=>{gtab=v;draw();$('#view').scrollTop=0},
  gInfo:k=>{const[i,n,d]=T_[k];sheet(`<div style="display:flex;justify-content:center">${sym(i,44)}</div><h3 style="margin-top:8px">${n}</h3><p>${d}</p><button class="btn" data-a="shut">Close</button>`);$('#sheet').className='dlg'}
 });
-const leave0=A.leave,back4=A.back;
-A.leave=()=>{menu=null;menuKey='';leave0()};
 /* ---------- Text and overlays stay with their clip ---------- */
 const layout=()=>P.k==='video'?place().map(o=>({id:o.c.id,src:o.c.src,a:o.a,b:o.b,in:o.c.in,out:o.c.out,sp:o.c.speed||1,rev:!!o.c.rev,still:!!o.c.still})):[];
 const srcTime=(o,off)=>o.still?off:o.rev?o.out-off*o.sp:o.in+off*o.sp;
@@ -106,7 +104,8 @@ const daysLeft=p=>{const n=Math.max(1,Math.ceil(30-(Date.now()-(p.trashed||Date.
 function emptyOld(){const old=p=>p.trashed&&Date.now()-p.trashed>=30*DAY;D.trash.filter(p=>p.file&&p.uri&&old(p)).forEach(p=>N.delete(p.uri));D.trash=D.trash.filter(p=>!old(p));save()}
 
 /* Back from the finished screen returns to where you were, not to the save options */
-A.back=()=>{if(cur==='job'&&job&&job.state!=='run'){while(['options','pick','job'].includes(hist.at(-1)))hist.pop();cur=hist.pop()||'home';job=null;return draw()}back4()};
+A.back=()=>{popClose();if(cur==='job'&&job&&job.state!=='run'){while(['options','pick','job'].includes(hist.at(-1)))hist.pop();cur=hist.pop()||'home';job=null;return draw()}
+ if(cur==='options'){cur=hist.pop()||'home';return draw()}if(cur==='pick')picked=[];back()};
 
 
 /* ---------- Selecting several, as in Trip Planning: press and hold checks the item and opens its menu,
@@ -118,8 +117,6 @@ function paintSel(){if(SEL&&(SEL.at!==cur||!SEL.keys.size)){SEL=null;popClose()}
  for(const el of selRows()){const on=SEL.keys.has(el.dataset.hold);el.firstElementChild.outerHTML=mark(on);el.lastElementChild.tagName==='svg'&&el.lastElementChild.remove();el.setAttribute('aria-pressed',on)}
  const files=[...SEL.keys].every(k=>k.startsWith('file|'));
  $('#top').innerHTML=`<button class="ib" data-sel="x" aria-label="Stop Selecting"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h1>${SEL.keys.size} Selected</h1>${files?`<button class="ib selbtn" data-sel="share" aria-label="Share">${sym('share',22)}</button>`:''}<button class="ib selbtn" data-sel="del" aria-label="Delete">${sym('bin',22)}</button>`}
-const plainDraw=draw;
-draw=(...a)=>{plainDraw(...a);paintSel()};
 const listDraw=()=>{$('#fl')&&paintSel()};
 document.addEventListener('input',e=>{if(e.target.id==='fq'&&SEL)listDraw()});
 function endSel(){if(!SEL)return;SEL=null;popClose();draw()}
@@ -128,9 +125,8 @@ function shareSel(){const ids=[...SEL.keys].map(k=>k.split('|')[1]);endSel();A.s
 function delSel(){const ids=[...SEL.keys].map(k=>k.split('|'));SEL=null;popClose();
  for(const[k,id]of ids){const L=k==='file'?D.saved:D.projects,i=L.findIndex(x=>x.id===id);if(i<0)continue;const x=L.splice(i,1)[0];D.trash.unshift(k==='file'?{...x,file:true}:x)}
  save();draw();toast(`${ids.length} moved to Trash`)}
-const hold0=holdMenu;
-holdMenu=el=>{const k=el.dataset.hold;if(SEL){held=true;return toggleSel(k)}
- SEL={keys:new Set([k]),at:cur};paintSel();const now=selRows().find(e=>e.dataset.hold===k);hold0(now)};
+function holdMenu(el){const k=el.dataset.hold;if(SEL){held=true;return toggleSel(k)}
+ SEL={keys:new Set([k]),at:cur};paintSel();const now=selRows().find(e=>e.dataset.hold===k);itemMenu(now)}
 document.addEventListener('click',e=>{if(!SEL)return;const stop=()=>{e.preventDefault();e.stopPropagation()};
  const s=e.target.closest('[data-sel]');if(s){stop();return s.dataset.sel==='x'?endSel():s.dataset.sel==='share'?shareSel():delSel()}
  if(e.target.closest('#sheet,#shade'))return;
