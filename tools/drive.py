@@ -456,6 +456,7 @@ def _():
     p.js("A.shAs('audio');1")
     wait(p, "cur==='edit'&&!busyOpening", 40)
     check("Open with opens the file", p.js("P.name.startsWith('picked')"), p.js("P.name"))
+    p.js("change(()=>P.clips[0].fo=1);1")
 
 @step("screens")
 def _():
