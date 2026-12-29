@@ -57,7 +57,8 @@ if [ -f "${OLD_APK:-}" ]; then
   adb shell am start -W -n $A/.MainActivity
   sleep 8
   python3 -u tools/update.py after
-  adb shell pm clear $A
+  adb uninstall $A
+  sleep 5
 else
   echo "::error::No released version to update from"; exit 1
 fi
@@ -68,7 +69,8 @@ adb shell pm grant $A android.permission.READ_MEDIA_IMAGES || true
 adb logcat -c
 adb shell am start -W -n $A/.MainActivity
 sleep 8
-adb shell mkdir -p /sdcard/Android/data/$A/files
+# the phone's storage can take a moment to be ready after a reinstall
+for n in 1 2 3 4 5 6; do adb shell mkdir -p /sdcard/Android/data/$A/files && break; sleep 5; done
 for f in media/*; do adb push "$f" "/sdcard/Android/data/$A/files/" > /dev/null; done
 python3 -u tools/drive.py 2>&1 | tee test.log
 if adb logcat -d -b crash | grep -E "FATAL EXCEPTION|$A" ; then echo "::error::The app crashed"; exit 1; fi
