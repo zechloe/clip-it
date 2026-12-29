@@ -2,11 +2,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- no internet permission: the app cannot go online -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- so photos and videos chosen in Gallery are used where they are, not copied -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- lets the app open Samsung Gallery to choose photos and videos -->
+    <queries>
+        <package android:name="com.sec.android.gallery3d" />
+    </queries>
 
     <application
         android:label="@string/app_name"

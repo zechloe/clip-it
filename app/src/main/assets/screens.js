@@ -144,7 +144,7 @@ function fadeItems(top,h){if(sel||menu!=='fade')return[];const l=place();
  if(P.k!=='audio'||!l.length)return[];const f=l[0],z=l.at(-1);
  return[{o:f.c,a:f.a,b:f.b,y:top+10,top,h,keys:['fi']},{o:z.c,a:z.a,b:z.b,y:top+10,top,h,keys:['fo']}]}
 /* ---------- Permissions: one page, like My Food Hub's ---------- */
-const PERMS=[['mic','Microphone','Records your voice and voiceovers'],['note','Notifications','Shows progress and tells you when a file is ready']];
+const PERMS=[['mic','Microphone','Records your voice and voiceovers'],['note','Notifications','Shows progress and tells you when a file is ready'],['media','Photos and Videos','Uses your originals instead of copying them']];
 const perms=()=>{try{return JSON.parse(N.perms())}catch(e){return{}}};
 const permList=()=>{const p=perms();return`<div class="card list">${PERMS.map(([k,n,d])=>`<div class="row"><span class="g"><b>${n}</b><span class="sub">${d}</span></span>${p[k]?`<span class="al done">${ico('check',18)}Allowed</span>`:`<button class="al" data-a="allow" data-v="${k}">Allow ›</button>`}</div>`).join('')}</div>`};
 const allOk=()=>{const p=perms();return PERMS.every(([k])=>p[k])};

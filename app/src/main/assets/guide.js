@@ -101,7 +101,7 @@ document.addEventListener('mousedown',e=>{const s=$('#sheet');if(!s.hidden&&s.cl
 
 /* ---------- Trash empties itself after 30 days ---------- */
 const daysLeft=p=>{const n=Math.max(1,Math.ceil(30-(Date.now()-(p.trashed||Date.now()))/DAY));return n+(n===1?' day left':' days left')};
-function emptyOld(){const old=p=>p.trashed&&Date.now()-p.trashed>=30*DAY;D.trash.filter(p=>p.file&&p.uri&&old(p)).forEach(p=>N.delete(p.uri));D.trash=D.trash.filter(p=>!old(p));save()}
+function emptyOld(){[...D.projects,...D.saved].forEach(x=>delete x.trashed);/* clears dates an older version left behind */const old=p=>p.trashed&&Date.now()-p.trashed>=30*DAY;D.trash.filter(p=>p.file&&p.uri&&old(p)).forEach(p=>N.delete(p.uri));D.trash=D.trash.filter(p=>!old(p));save()}
 
 /* Back from the finished screen returns to where you were, not to the save options */
 A.back=()=>{popClose();if(cur==='job'&&job&&job.state!=='run'){while(['options','pick','job'].includes(hist.at(-1)))hist.pop();cur=hist.pop()||'home';job=null;return draw()}

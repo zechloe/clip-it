@@ -1,6 +1,7 @@
 """Drives the real app on a test phone through its page. Used by phone-test.sh."""
 import json, subprocess, time, traceback, urllib.request
 import websocket
+import checks
 
 A = "app.mediaeditor"
 problems = []
@@ -573,6 +574,78 @@ def _():
     wait(p, "cur==='edit'&&!busyOpening", 60)
     check("project reopens", True)
     shot("18-reopened")
+
+class Phone:
+    js = staticmethod(lambda code: p.js(code))
+    check = staticmethod(check)
+    step = staticmethod(step)
+    def audio(self):
+        home()
+        give("audio", "tone.mp3")
+        p.js("P.id=uid();draw();1")
+    def video(self):
+        home()
+        give("video", "wide.mp4", "tall.mp4")
+    def drag(self, x0, y0, x1):
+        drag(x0, y0, x1)
+
+checks.run(Phone())
+
+@step("other files")
+def _():
+    home()
+    give("audio", "clip.flac")
+    check("FLAC opens", p.js("cur") == "edit" and abs(p.js("total()") - 5) < 0.2, p.js("cur"))
+    home()
+    p.js("(async()=>{want='audio';let m;try{m=add('broken.mp3')}catch(e){cantOpen('x');return}await nativePicked([m],false)})();1")
+    wait(p, "!busyOpening&&!$('#sheet').hidden", 60)
+    check("a broken file says it can't open", "Couldn" in p.js("$('#sheet').textContent"), p.js("$('#sheet').textContent"))
+    home()
+    for files, want_ in (("add('photo.jpg')", ["Edit Video"]), ("add('wide.mp4'),add('tall.mp4')", ["Edit Video", "Convert"])):
+        p.js("nativeShared([%s],false);1" % files)
+        wait(p, "!$('#sheet').hidden&&!busyOpening", 40)
+        got = p.js("[...document.querySelectorAll('#sheet [data-a=shAs]')].map(b=>b.textContent)")
+        check("shared photos and videos ask what to do", got == want_, got)
+        p.js("shut();1")
+    p.js("nativeShared([add('tone.mp3'),add('wide.mp4')],false);1")
+    wait(p, "!$('#sheet').hidden&&!busyOpening", 40)
+    p.js("A.shAs('mix');1")
+    wait(p, "cur==='edit'&&P.k==='video'&&P.music&&!busyOpening", 60)
+    check("a sound and a video shared together are both used", True)
+
+@step("long files and big sizes")
+def _():
+    home()
+    give("audio", "long.m4a")
+    p.js("D.aq.fmt='MP3';D.aq.rate=128;A.export();1")
+    n = save("20 minute sound", 900)
+    check("long sound length", abs(seconds(pull("Music", n[0])[1]) - 1200) < 2)
+    home()
+    give("video", "long.mp4")
+    p.js("D.vq={res:480,fps:30};A.export();1")
+    n = save("10 minute video", 1800)
+    check("long video length", abs(seconds(pull("Movies", n[0])[1]) - 600) < 2)
+    home()
+    give("video", "full.mp4")
+    p.js("D.vq={res:1080,fps:60};A.export();1")
+    n = save("1080p 60", 900)
+    v = stream(pull("Movies", n[0])[1], "video")
+    check("1080p at 60", v and (v["width"], v["height"]) == (1920, 1080) and v["avg_frame_rate"].startswith("60"), v and (v["width"], v["height"], v["avg_frame_rate"]))
+
+@step("open a video with")
+def _():
+    home()
+    sh("mkdir -p /sdcard/Movies")
+    adb("push", "media/wide.mp4", "/sdcard/Movies/openme.mp4")
+    sh("content call --uri content://media --method scan_volume --arg external_primary")
+    time.sleep(8)
+    q = sh("content query --uri content://media/external/video/media --projection _id:_display_name | grep openme | head -1")
+    i = q.split("_id=")[1].split(",")[0]
+    sh("am start -n %s/.MainActivity -a android.intent.action.VIEW -t video/mp4 --grant-read-uri-permission -d content://media/external/video/media/%s" % (A, i))
+    wait(p, "!$('#sheet').hidden&&!busyOpening", 40)
+    p.js("A.shAs('video');1")
+    wait(p, "cur==='edit'&&P.k==='video'&&!busyOpening", 40)
+    check("Open with opens a video", True)
 
 check("no page errors", not p.errors, p.errors[:3])
 print()

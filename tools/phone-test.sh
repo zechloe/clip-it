@@ -29,8 +29,32 @@ ff -f lavfi -i testsrc2=s=640x360:d=4:r=30 -f lavfi -i "sine=f=800:d=4" -c:v lib
 ff -display_rotation -90 -i media/side.mp4 -c copy media/tall.mp4
 ff -f lavfi -i testsrc=s=600x400 -frames:v 1 media/photo.jpg
 ff -f lavfi -i "color=c=orange:s=200x100,format=rgba,drawbox=x=20:y=20:w=60:h=60:color=blue:t=fill" -frames:v 1 media/logo.png
+ff -f lavfi -i "sine=f=500:d=5" -c:a flac media/clip.flac
+head -c 4096 /dev/urandom > media/broken.mp3
+ff -f lavfi -i "sine=f=440:d=1200" -ac 2 -c:a aac -b:a 96k media/long.m4a
+ff -f lavfi -i testsrc2=s=640x360:d=600:r=30 -f lavfi -i "sine=f=600:d=600" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -shortest media/long.mp4
+ff -f lavfi -i testsrc2=s=1920x1080:d=3:r=60 -f lavfi -i "sine=f=600:d=3" -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest media/full.mp4
+# updating: put the released version on first, make things in it, then install the new one over the top
+if [ -f "${OLD_APK:-}" ]; then
+  adb install -g "$OLD_APK"
+  adb shell am start -W -n $A/.MainActivity
+  sleep 8
+  adb shell mkdir -p /sdcard/Android/data/$A/files
+  for f in media/tone.mp3 media/wide.mp4; do adb push "$f" "/sdcard/Android/data/$A/files/" > /dev/null; done
+  python3 -u tools/update.py before
+  adb shell am force-stop $A
+  adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+  adb shell am start -W -n $A/.MainActivity
+  sleep 8
+  python3 -u tools/update.py after
+  adb shell pm clear $A
+else
+  echo "::error::No released version to update from"; exit 1
+fi
 adb install -g app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant $A android.permission.POST_NOTIFICATIONS || true
+adb shell pm grant $A android.permission.READ_MEDIA_VIDEO || true
+adb shell pm grant $A android.permission.READ_MEDIA_IMAGES || true
 adb logcat -c
 adb shell am start -W -n $A/.MainActivity
 sleep 8

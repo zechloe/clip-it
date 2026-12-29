@@ -48,15 +48,23 @@ jobs:
     # runs the app on a test phone with made-up sounds and pictures, saves in every format and checks the files
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - run: bash tools/mp3.sh
       - run: bash tools/gradle.sh :app:assembleDebug
+      - name: Build the last released version, to test updating over it
+        run: |
+          TAG=$(git tag --sort=-creatordate | head -1)
+          git worktree add ../old "$TAG"
+          (cd ../old && bash tools/mp3.sh && bash tools/gradle.sh :app:assembleDebug)
+          cp ../old/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/old.apk"
+          echo "OLD_APK=$RUNNER_TEMP/old.apk" >> "$GITHUB_ENV"
       - run: sudo apt-get install -y -q ffmpeg > /dev/null
       - name: Let the emulator use the faster mode
         run: |

@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.media.MediaRecorder;
 import android.net.Uri;
+import java.util.Arrays;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -219,18 +221,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void pick(String mode, boolean several) {
             runOnUiThread(() -> {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-                String[] types = mode.equals("audio") ? new String[]{"audio/*"} : mode.equals("video") ? new String[]{"video/*"}
-                        : mode.equals("image") ? new String[]{"image/*"} : mode.equals("av") ? new String[]{"video/*", "audio/*"}
-                        : new String[]{"video/*", "image/*"};
-                i.setType(types.length == 1 ? types[0] : "*/*");
-                if (types.length > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, types);
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
-                try {
-                    startActivityForResult(i, 1);
-                } catch (RuntimeException e) {
-                    js("nativePicked([],true)");
+                if (mode.equals("image") || mode.equals("video") || mode.equals("any")) {
+                    // asked once, the first time; Gallery opens whatever the answer is
+                    SharedPreferences seen = getSharedPreferences("asked", MODE_PRIVATE);
+                    if (!canReadMedia() && !seen.getBoolean("media", false)) {
+                        seen.edit().putBoolean("media", true).apply();
+                        waiting = mode;
+                        waitingSeveral = several;
+                        requestPermissions(mediaPermissions(), 3);
+                        return;
+                    }
+                    if (gallery(mode, several)) return;
                 }
+                files(mode, several);
             });
         }
 
@@ -396,16 +399,18 @@ public class MainActivity extends Activity {
         public String perms() {
             boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
             boolean note = getSystemService(NotificationManager.class).areNotificationsEnabled();
-            return "{\"mic\":" + mic + ",\"note\":" + note + "}";
+            return "{\"mic\":" + mic + ",\"note\":" + note + ",\"media\":" + canReadMedia() + "}";
         }
 
         @JavascriptInterface
         public void ask(String which) {
             runOnUiThread(() -> {
                 List<String> l = new ArrayList<>();
-                if (!which.equals("note") && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                if (which.equals("media") || which.equals("all")) l.addAll(Arrays.asList(mediaPermissions()));
+                if (canReadMedia()) l.removeAll(Arrays.asList(mediaPermissions()));
+                if ((which.equals("mic") || which.equals("all")) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
                     l.add(Manifest.permission.RECORD_AUDIO);
-                if (!which.equals("mic") && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                if ((which.equals("note") || which.equals("all")) && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     l.add(Manifest.permission.POST_NOTIFICATIONS);
                 if (l.isEmpty()) js("nativePerms()");
                 else requestPermissions(l.toArray(new String[0]), 2);
@@ -446,7 +451,10 @@ public class MainActivity extends Activity {
         public String recStop(boolean keep) {
             boolean ok = stopRecorder();
             try {
-                if (!ok || !keep) return "";
+                if (!ok || !keep) {
+                    if (recording != null && recording.exists() && !recording.delete()) Log.w("ClipIt", "recording not removed");
+                    return "";
+                }
                 return Media.add(MainActivity.this, Uri.fromFile(recording), "Recording.m4a").toString();
             } catch (Exception e) {
                 Log.w("ClipIt", e);
@@ -504,12 +512,12 @@ public class MainActivity extends Activity {
             for (Uri u : uris) {
                 try {
                     Uri use = u;
-                    if (fromShare) use = Media.keep(this, u);
+                    if (fromShare) use = linkOrKeep(u);
                     else {
                         try {
                             getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         } catch (SecurityException e) {
-                            use = Media.keep(this, u);
+                            use = linkOrKeep(u);
                         }
                     }
                     out.put(Media.add(this, use, Media.nameOf(this, u)));
@@ -522,15 +530,82 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void files(String mode, boolean several) {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                String[] types = mode.equals("audio") ? new String[]{"audio/*"} : mode.equals("video") ? new String[]{"video/*"}
+                        : mode.equals("image") ? new String[]{"image/*"} : mode.equals("av") ? new String[]{"video/*", "audio/*"}
+                        : new String[]{"video/*", "image/*"};
+                i.setType(types.length == 1 ? types[0] : "*/*");
+                if (types.length > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, types);
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
+                try {
+                    startActivityForResult(i, 1);
+                } catch (RuntimeException e) {
+                    js("nativePicked([],true)");
+                }
+    }
+
+    private String waiting;
+    private boolean waitingSeveral;
+
+    private static String[] mediaPermissions() {
+        if (Build.VERSION.SDK_INT >= 33) return new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO};
+        return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+    }
+
+    private boolean canReadMedia() {
+        for (String p : mediaPermissions())
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        return true;
+    }
+
+    /** A photo or video in the phone's own library can be used where it is; anything else is copied in. */
+    private Uri linkOrKeep(Uri u) throws java.io.IOException {
+        String path = String.valueOf(u.getPath());
+        boolean picture = path.contains("/images/") || path.contains("/video/");
+        return "media".equals(u.getAuthority()) && picture && canReadMedia() ? u : Media.keep(this, u);
+    }
+
+    private static final String GALLERY = "com.sec.android.gallery3d";
+
+    /** Opens Samsung Gallery; false if this phone has none, so the file picker is used instead. */
+    private boolean gallery(String mode, boolean several) {
+        Intent i = new Intent(Intent.ACTION_PICK).setPackage(GALLERY);
+        if (mode.equals("image")) i.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
+        else if (mode.equals("video")) i.setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*");
+        else i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
+        i.putExtra("multi-pick", several); // Samsung Gallery listens to this one
+        try {
+            startActivityForResult(i, 1);
+            return true;
+        } catch (RuntimeException e) {
+            Log.w("ClipIt", "no Gallery", e);
+            return false;
+        }
+    }
+
+    /** Samsung Gallery may answer with its own list instead of the usual one. */
+    private static List<Uri> chosen(Intent data) {
+        List<Uri> l = new ArrayList<>();
+        Bundle extras = data.getExtras();
+        Object own = extras == null ? null : extras.get("selectedItems");
+        if (own instanceof List)
+            for (Object o : (List<?>) own)
+                if (o instanceof Uri) l.add((Uri) o);
+                else if (o instanceof String) l.add(Uri.parse((String) o));
+        if (l.isEmpty() && data.getClipData() != null)
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) l.add(data.getClipData().getItemAt(i).getUri());
+        if (l.isEmpty() && data.getData() != null) l.add(data.getData());
+        l.removeIf(u -> u == null || !"content".equals(u.getScheme()));
+        return l;
+    }
+
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (code != 1) return;
         List<Uri> l = new ArrayList<>();
-        if (result == RESULT_OK && data != null) {
-            if (data.getClipData() != null)
-                for (int i = 0; i < data.getClipData().getItemCount(); i++) l.add(data.getClipData().getItemAt(i).getUri());
-            else if (data.getData() != null) l.add(data.getData());
-        }
+        if (result == RESULT_OK && data != null) l = chosen(data);
         if (l.isEmpty()) js("nativePicked([],false)");
         else add(l, false);
     }
@@ -572,6 +647,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == 3) {
+            if (waiting != null && !gallery(waiting, waitingSeveral)) files(waiting, waitingSeveral);
+            waiting = null;
+            return;
+        }
         js("nativePerms(true)");
     }
 

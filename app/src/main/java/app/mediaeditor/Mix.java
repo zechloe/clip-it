@@ -9,10 +9,6 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
-import java.nio.ByteOrder;
-import java.nio.FloatBuffer;
-import java.nio.ShortBuffer;
-import java.nio.channels.FileChannel;
 
 /**
  * Puts the finished sound together: 44.1 kHz, stereo, 16-bit.
@@ -32,7 +28,7 @@ final class Mix {
         try (RandomAccessFile mf = new RandomAccessFile(mixFile, "rw")) {
             mf.setLength(0);
             mf.setLength((long) frames * 8);
-            FloatBuffer mix = mf.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, (long) frames * 8).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            Big.Floats mix = Big.floats(mf.getChannel(), (long) frames * 2);
             JSONArray tracks = plan.getJSONArray("tracks");
             for (int i = 0; i < tracks.length(); i++) {
                 job.at((double) i / tracks.length() * 0.9);
@@ -44,7 +40,7 @@ final class Mix {
                 for (int at = 0; at < frames; at += 4096) {
                     int n = Math.min(4096, frames - at);
                     for (int k = 0; k < n * 2; k++) {
-                        float v = mix.get(at * 2 + k);
+                        float v = mix.get(at * 2L + k);
                         int s = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
                         b[k * 2] = (byte) s;
                         b[k * 2 + 1] = (byte) (s >> 8);
@@ -65,7 +61,7 @@ final class Mix {
         float get(int frame, int ch);
     }
 
-    private static void track(Context c, JSONObject t, FloatBuffer mix, int frames, File tmp, Job job)
+    private static void track(Context c, JSONObject t, Big.Floats mix, int frames, File tmp, Job job)
             throws IOException, JSONException, Job.Cancelled {
         String id = t.getString("id");
         if ("sil".equals(id)) return;
@@ -97,9 +93,9 @@ final class Mix {
                 tf = new RandomAccessFile(tmp, "rw");
                 tf.setLength(0);
                 tf.setLength((long) Math.max(1, len) * 8);
-                FloatBuffer s = tf.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, (long) Math.max(1, len) * 8).order(ByteOrder.nativeOrder()).asFloatBuffer();
+                Big.Floats s = Big.floats(tf.getChannel(), (long) Math.max(1, len) * 2);
                 stretch(res, resLen, s, len, job);
-                src = (i, ch) -> i < 0 || i >= len ? 0 : s.get(i * 2 + ch);
+                src = (i, ch) -> i < 0 || i >= len ? 0 : s.get(i * 2L + ch);
             }
             write(t, src, len, mix, frames, job);
         } finally {
@@ -108,7 +104,7 @@ final class Mix {
     }
 
     /** Makes the sound longer or shorter without changing its pitch, by overlapping short pieces that line up. */
-    private static void stretch(Src in, int inLen, FloatBuffer out, int outLen, Job job) throws Job.Cancelled {
+    private static void stretch(Src in, int inLen, Big.Floats out, int outLen, Job job) throws Job.Cancelled {
         int win = 2048, hop = win / 2, seek = 512;
         double ratio = (double) inLen / outLen;
         float[] w = new float[win];
@@ -133,7 +129,7 @@ final class Mix {
             prev = best;
             for (int i = 0; i < win && at + i < outLen; i++) {
                 float k = (at == 0 && i < hop) ? 1 : w[i];
-                int o = (at + i) * 2;
+                long o = (at + i) * 2L;
                 out.put(o, out.get(o) + in.get(best + i, 0) * k);
                 out.put(o + 1, out.get(o + 1) + in.get(best + i, 1) * k);
             }
@@ -183,7 +179,7 @@ final class Mix {
         }
     }
 
-    private static void write(JSONObject t, Src src, int len, FloatBuffer mix, int frames, Job job)
+    private static void write(JSONObject t, Src src, int len, Big.Floats mix, int frames, Job job)
             throws JSONException, Job.Cancelled {
         int bass = t.optInt("bass"), treble = t.optInt("treble"), noise = t.optInt("noise"), pan = t.optInt("pan");
         boolean mono = t.optBoolean("mono");
@@ -230,8 +226,8 @@ final class Mix {
             double x = i / (STEP * RATE);
             int j = (int) x;
             float g = j >= env.length - 1 ? env[env.length - 1] : (float) (env[j] + (env[j + 1] - env[j]) * (x - j));
-            mix.put(o * 2, mix.get(o * 2) + l * g * pl);
-            mix.put(o * 2 + 1, mix.get(o * 2 + 1) + r * g * pr);
+            mix.put(o * 2L, mix.get(o * 2L) + l * g * pl);
+            mix.put(o * 2L + 1, mix.get(o * 2L + 1) + r * g * pr);
         }
     }
 }

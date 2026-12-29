@@ -16,6 +16,9 @@ import android.provider.OpenableColumns;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -26,8 +29,6 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.MappedByteBuffer;
-import java.nio.ShortBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -196,21 +197,21 @@ final class Media {
 
     /** Sound as 16-bit stereo samples in a file, mapped into memory. */
     static final class Pcm {
-        final ShortBuffer s;
+        final Big.Shorts s;
         final int rate, frames;
 
-        Pcm(ShortBuffer s, int rate) {
+        Pcm(Big.Shorts s, int rate) {
             this.s = s;
             this.rate = rate;
-            this.frames = s.limit() / 2;
+            this.frames = (int) (s.size / 2);
         }
 
         float l(int i) {
-            return i < 0 || i >= frames ? 0 : s.get(i * 2) / 32768f;
+            return i < 0 || i >= frames ? 0 : s.get(i * 2L) / 32768f;
         }
 
         float r(int i) {
-            return i < 0 || i >= frames ? 0 : s.get(i * 2 + 1) / 32768f;
+            return i < 0 || i >= frames ? 0 : s.get(i * 2L + 1) / 32768f;
         }
     }
 
@@ -224,9 +225,7 @@ final class Media {
             else f = decode(c, uri(c, id), dir, id, job);
             int rate = Integer.parseInt(f.getName().replaceAll(".*_(\\d+)\\.raw$", "$1"));
             try (RandomAccessFile in = new RandomAccessFile(f, "r")) {
-                MappedByteBuffer map = in.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, in.length());
-                map.order(ByteOrder.nativeOrder());
-                return new Pcm(map.asShortBuffer(), rate);
+                return new Pcm(Big.shorts(in.getChannel(), in.length() / 2), rate);
             }
         }
     }
@@ -408,23 +407,34 @@ final class Media {
     }
 
     /**
-     * Removes the app's own copies of shared files that no project or Trash item uses any more.
+     * Removes the app's own copies, recordings and temporary sound files that no project or Trash item uses any more.
      * Originals are never touched. If the saved list can't be read, nothing is removed.
      */
     static void tidy(Context c) {
-        File[] copies = new File(c.getFilesDir(), "imports").listFiles();
-        if (copies == null || copies.length == 0) return;
+        List<File> copies = new ArrayList<>();
+        for (String d : new String[]{"imports", "rec"}) {
+            File[] l = new File(c.getFilesDir(), d).listFiles();
+            if (l != null) copies.addAll(Arrays.asList(l));
+        }
+        File[] sound = new File(c.getCacheDir(), "pcm").listFiles();
+        if (copies.isEmpty() && (sound == null || sound.length == 0)) return;
         try {
             String state = new String(Files.readAllBytes(new File(c.getFilesDir(), "state.json").toPath()), StandardCharsets.UTF_8);
             new JSONObject(state); // stop here if it is damaged
             java.util.HashSet<String> used = new java.util.HashSet<>();
             java.util.regex.Matcher id = java.util.regex.Pattern.compile("m[0-9a-f]{10}").matcher(state);
+            java.util.HashSet<String> ids = new java.util.HashSet<>();
             while (id.find()) {
+                ids.add(id.group());
                 JSONObject m = all(c).optJSONObject(id.group());
                 if (m != null) used.add(String.valueOf(Uri.parse(m.optString("uri")).getLastPathSegment()));
             }
             for (File f : copies)
                 if (!used.contains(f.getName()) && !f.delete()) android.util.Log.w("ClipIt", "copy not removed");
+            // temporary sound copies: kept only for files a project or Trash still uses
+            if (sound != null)
+                for (File f : sound)
+                    if (!ids.contains(f.getName().split("[_.]")[0]) && !f.delete()) android.util.Log.w("ClipIt", "sound copy not removed");
         } catch (IOException | JSONException e) {
             android.util.Log.w("ClipIt", "tidy skipped", e);
         }

@@ -21,6 +21,7 @@ async function load1(id){const m=meta(id);if(!m)throw new Error('gone');
 const sourcesOf=p=>[...new Set([...p.clips.map(c=>c.src),p.music?.src,...(p.over||[]).map(q=>q.src),p.wm?.src].filter(x=>x&&x!=='sil'))];
 function cantOpen(text){$('#toast').classList.remove('on');sheet(`<h3>Couldn’t Open This File</h3><p>${text}</p><button class="btn" data-a="shut">Close</button>`)}
 let busyOpening=false;
+const free=async()=>{while(busyOpening)await new Promise(r=>setTimeout(r,100))};
 async function loadAll(ids){toast('Opening…');const e=$('#toast');clearTimeout(tt);try{for(const id of ids)await load(id)}finally{e.classList.remove('on')}}
 
 /* ---------- Choosing files: the phone's own picker ---------- */
@@ -30,9 +31,9 @@ chooser=mode=>{want=mode;N.pick(modeOf(mode),many(mode))};
 A.phone=()=>N.pick(modeOf(want),many(want));
 const bare=n=>n.replace(/\.\w+$/,'');
 function home0_(){hist=[];cur='home';pick=sel=null}
-window.nativePicked=async(list,failed)=>{if(busyOpening)return;
+window.nativePicked=async(list,failed)=>{const w=want;await free();
  if(!list.length){if(failed)cantOpen('Try an MP3, WAV, M4A, MP4 or photo.');return}
- const w=want;let ok=list;
+ let ok=list;
  if(['video','addV'].includes(w))ok=list.filter(m=>m.k!=='audio');
  if(['extract','pip'].includes(w))ok=list.filter(m=>m.k==='video');
  if(w==='convert')ok=list.filter(m=>m.k!=='photo');
@@ -59,13 +60,19 @@ function used(w,l){const ids=l.map(m=>m.id),id=ids[0];
 /* shared into Clip It from another app */
 let sharedIn=[];
 const askOpen=(l,opts)=>{sharedIn=l;sheet(`<h3>${l.length>1?l.length+' files':esc(l[0].n)}</h3>${opts.map(([v,n],i)=>`<button class="btn${i?' o':''}" data-a="shAs" data-v="${v}">${n}</button>`).join('')}`)};
-window.nativeShared=async(list,failed)=>{if(!list.length)return failed&&cantOpen('Try an MP3, WAV, M4A, MP4 or photo.');
+window.nativeShared=async(list,failed)=>{await free();if(!list.length)return failed&&cantOpen('Try an MP3, WAV, M4A, MP4 or photo.');
  shut();popClose();stop();
  const a=list.filter(m=>m.k==='audio'),v=list.filter(m=>m.k!=='audio');
+ if(a.length&&v.length){askOpen(list,[['mix','Edit Video'],['audio','Edit Audio'],['convert','Convert']]);if(failed)toast('Some files couldn’t be read');return}
  if(a.length){askOpen(a,[['audio','Edit Audio'],['convert','Convert']]);if(failed)toast('Some files couldn’t be read');return}
- if(v.length===1&&v[0].k==='video'&&v[0].hasA)return askOpen(v,[['video','Edit Video'],['convert','Convert'],['extract','Extract Audio']]);
- want='video';nativePicked(v,failed)};
-A.shAs=w=>{shut();want=w;nativePicked(sharedIn,false)};
+ const sound=v.some(m=>m.k==='video'&&m.hasA),opts=[['video','Edit Video']];
+ if(sound)opts.push(['convert','Convert']);if(sound&&v.length===1)opts.push(['extract','Extract Audio']);
+ askOpen(v,opts);if(opts.length===1)$('#sheet').insertAdjacentHTML('beforeend','<button class="btn o" data-a="shut">Cancel</button>');if(failed)toast('Some files couldn’t be read')};
+A.shAs=async w=>{shut();if(w!=='mix'){want=w;return nativePicked(sharedIn,false)}
+ const sound=sharedIn.filter(m=>m.k==='audio');want='video';await nativePicked(sharedIn,false);
+ if(cur!=='edit'||P.k!=='video')return;
+ try{await free();await loadAll([sound[0].id])}catch(e){return toast('Couldn’t add the sound')}
+ want='music';used('music',[sound[0]]);if(sound.length>1)toast('Added the first sound as music')};
 
 /* ---------- Opening a project again ---------- */
 /* a deleted original gets a black or silent stand-in; the project keeps pointing at the original */
@@ -201,25 +208,28 @@ A.recGo=async()=>{if(!recording){if(!N.recStart()){N.ask('mic');return}recording
  if(P.k==='audio')change(()=>{P.clips.push({id:uid(),src:m.id,in:0,out:AUD[m.id].dur,vol:1})});else newOver({type:'voice',src:m.id,vol:1,dur:AUD[m.id].dur})};
 const shut0=shut;
 shut=()=>{if(recording){recording=false;clearInterval(recT);N.recStop(false)}shut0()};
-A.shut=shut;$('#shade').onclick=()=>shut();
+A.shut=shut;
+/* tapping outside a box or pressing Back: keeps a zoom or watermark change, and never throws away a recording */
+const dismiss=()=>{if(recording)return toast('Press Stop first');if($('#zs'))return $('#ok').click();if($('#sheet [data-a=wmDone]'))return A.wmDone();shut()};
+$('#shade').onclick=dismiss;
 
 /* ---------- Permissions ---------- */
 let asked=null;
 A.allow=k=>{asked=k;N.ask(k)};
 A.allowAll=()=>{asked='all';N.ask('all')};
-window.nativePerms=fromAsk=>{const p=perms(),missing=asked&&(asked==='all'?!(p.mic&&p.note):!p[asked]);
+window.nativePerms=fromAsk=>{const p=perms(),missing=asked&&(asked==='all'?!(p.mic&&p.note&&p.media):!p[asked]);
  /* Android stops showing its own question after a refusal, so the next tap opens the app's page */
  if(missing){D.refused=D.refused||{};if(!fromAsk||D.refused[asked])N.settings();D.refused[asked]=1;save()}
  asked=null;if(['hello','perms','settings'].includes(cur))draw()};
 
 /* ---------- The phone's Back button, leaving and returning ---------- */
-window.nativeBack=()=>{if(!$('#pop').hidden){popClose();return true}if(!$('#sheet').hidden){shut();draw();return true}
+window.nativeBack=()=>{if(!$('#pop').hidden){popClose();return true}if(!$('#sheet').hidden){dismiss();if(!recording)draw();return true}
  if(SEL){endSel();return true}
  if(cur==='home'||cur==='hello')return false;
  if(cur==='job'&&job?.state==='run'){stop();hist=[];cur='home';draw();return true}
  if(cur==='edit'&&!pick&&!sel){if(menu){A.up();return true}A.leave();return true}
  A.back();return true};
-window.nativePause=()=>{stop();if(cur==='edit')paint()};
+window.nativePause=()=>{if(recording)A.recGo();stop();if(cur==='edit')paint()};
 window.nativeResume=()=>{if(['hello','perms','settings'].includes(cur))draw();collect();if(job?.state==='run')check()};
 addEventListener('resize',()=>{if(cur==='edit')paint()});
 

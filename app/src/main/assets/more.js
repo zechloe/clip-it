@@ -170,8 +170,8 @@ Object.assign(A,{
  points:()=>{const v=Math.round(vpAt(T)*100);sheet(`<h3>Volume Points</h3><div class="sub">At ${fmt(T,1)}</div><div class="big" style="margin:6px 0" id="pv">${v}%</div><input type="range" min="0" max="200" step="5" value="${v}" id="ps" aria-label="Volume at this point" oninput="$('#pv').textContent=this.value+'%'"><button class="btn" data-a="addPoint">Add Point Here</button>${P.vp?.length?'<button class="btn o" data-a="clearPoints">Remove All Points</button>':''}`)},
  addPoint:()=>{const v=+$('#ps').value/100;shut();change(()=>{P.vp=(P.vp||[]).filter(p=>Math.abs(p.t-T)>.2);P.vp.push({t:T,v});P.vp.sort((a,b)=>a.t-b.t)})},
  clearPoints:()=>{shut();change(()=>delete P.vp)},
- gaps:()=>sliders('Remove Silent Gaps',[['len','Gaps longer than',.5,.2,3,.1,v=>v.toFixed(1)+' sec']],v=>{const cuts=[];for(const o of place()){const c=o.c,a=AUD[c.src],sp=c.speed||1,W=a.sr/50|0;let start=null;const end=c.out*a.sr|0;for(let i=c.in*a.sr|0;i<=end;i+=W){let q=i<end;if(q)for(let j=i;j<i+W&&j<end;j+=4)if(Math.abs(a.data[j])>.003){q=false;break}if(q){if(start===null)start=i}else if(start!==null){const s=o.a+(start/a.sr-c.in)/sp,e=o.a+(i/a.sr-c.in)/sp;if(e-s>=v.len)cuts.push([s+.08,e-.08]);start=null}}}
-   if(!cuts.length)return toast('No gaps that long');change(()=>{for(const[s,e]of cuts.reverse()){const ids=inRange({a:s,b:e}).map(c=>c.id);P.clips=P.clips.filter(c=>!ids.includes(c.id));cutTexts(s,e)}});toast(cuts.length+(cuts.length===1?' gap removed':' gaps removed'))}),
+ gaps:()=>sliders('Remove Silent Gaps',[['len','Gaps longer than',.5,.2,3,.1,v=>v.toFixed(1)+' sec']],v=>{const cuts=[];for(const o of place()){const c=o.c,a=AUD[c.src],sp=c.speed||1,W=a.sr/50|0;let start=null;const end=c.out*a.sr|0;for(let i=c.in*a.sr|0;i<=end;i+=W){let q=i<end;if(q)for(let j=i;j<i+W&&j<end;j+=4)if(Math.abs(a.data[j])>.003){q=false;break}if(q){if(start===null)start=i}else if(start!==null){const at=t=>o.a+(c.rev?c.out-t:t-c.in)/sp,s=at((c.rev?i:start)/a.sr),e=at((c.rev?start:i)/a.sr);if(e-s>=v.len)cuts.push([s+.08,e-.08]);start=null}}}
+   if(!cuts.length)return toast('No gaps that long');change(()=>{for(const[s,e]of cuts.sort((x,y)=>y[0]-x[0])){const ids=inRange({a:s,b:e}).map(c=>c.id);P.clips=P.clips.filter(c=>!ids.includes(c.id));cutTexts(s,e)}});toast(cuts.length+(cuts.length===1?' gap removed':' gaps removed'))}),
  addSil:()=>ask('Seconds of Silence','2',v=>{const n=+v.replace(',','.');if(!(n>0&&n<=120))return toast('Type 1 to 120 seconds');change(()=>insertAt(T,[{src:'sil',in:0,out:n,vol:1}]))}),
  copy:()=>{const list=sel?JSON.parse(snap()):null;if(sel){const keep=snap(),ids=inRange(sel).map(c=>c.id);clipboard=JSON.parse(JSON.stringify(P.clips.filter(c=>ids.includes(c.id))));P=JSON.parse(keep);sel=null}else clipboard=[{...clipP()}];pick=null;draw();toast('Copied. Move the line, then Paste.')},
  paste:()=>{if(!clipboard)return toast('Copy a part first');change(()=>insertAt(T,clipboard))},
@@ -211,7 +211,7 @@ Object.assign(A,{
  small:v=>{D.small=+v;save();exportSheet()},
    /* saved files */
   fDel:v=>{shut();const i=D.saved.findIndex(f=>f.id===v);D.trash.unshift({...D.saved.splice(i,1)[0],file:true});save();draw();toast('Moved to Trash')},
- restore:v=>{const i=D.trash.findIndex(p=>p.id===v),x=D.trash.splice(i,1)[0];if(x.file){delete x.file;D.saved.unshift(x)}else D.projects.unshift(x);save();draw()}
+ restore:v=>{const i=D.trash.findIndex(p=>p.id===v),x=D.trash.splice(i,1)[0];delete x.trashed;if(x.file){delete x.file;D.saved.unshift(x)}else D.projects.unshift(x);save();draw()}
 });
 let wmBefore=null;
 function wmSheet(before){wmBefore=before;const w=P.wm,chip=(v,n)=>`<button class="chip ${w.pos===v?'on':''}" data-a="wmSet" data-v="pos:${v}">${n}</button>`;
