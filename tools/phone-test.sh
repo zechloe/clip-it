@@ -19,6 +19,10 @@ show() {
 }
 trap show EXIT
 pip install -q websocket-client
+# Clip It works offline. Offline, the test phone's own Google services also stop updating
+# themselves mid-test, which makes Android close the app under test.
+adb shell svc wifi disable || true
+adb shell svc data disable || true
 ff() { ffmpeg -loglevel error -y "$@"; }
 # a tone with a silent second in the middle
 ff -f lavfi -i "sine=f=440:d=8" -af "volume=enable='between(t,3,4.5)':volume=0" -ac 2 media/tone.mp3
@@ -42,7 +46,12 @@ if [ -f "${OLD_APK:-}" ]; then
   sleep 8
   adb shell mkdir -p /sdcard/Android/data/$A/files
   for f in media/tone.mp3 media/wide.mp4; do adb push "$f" "/sdcard/Android/data/$A/files/" > /dev/null; done
-  python3 -u tools/update.py before
+  python3 -u tools/update.py before || {
+    echo "::warning::The test phone closed the app; trying that step once more"
+    adb shell am start -W -n $A/.MainActivity
+    sleep 20
+    python3 -u tools/update.py before
+  }
   adb shell am force-stop $A
   adb install -r -g app/build/outputs/apk/debug/app-debug.apk
   adb shell am start -W -n $A/.MainActivity
