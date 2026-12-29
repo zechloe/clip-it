@@ -58,7 +58,13 @@ if [ -f "${OLD_APK:-}" ]; then
   sleep 8
   python3 -u tools/update.py after
   adb uninstall $A
-  sleep 5
+  # restart the test phone: its own storage service can crash after a reinstall and take the app with it
+  adb reboot
+  sleep 10
+  adb wait-for-device
+  for n in $(seq 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
+  sleep 30
+  adb shell input keyevent 82
 else
   echo "::error::No released version to update from"; exit 1
 fi
