@@ -589,6 +589,8 @@ class Phone:
     def drag(self, x0, y0, x1):
         drag(x0, y0, x1)
 
+# the app was closed and reopened above, so the helper goes into the page again
+p.js("window.F={};window.add=n=>{const s=N.testAdd(n);if(!s)throw new Error('cannot add '+n);return F[n]=JSON.parse(s)};1")
 checks.run(Phone())
 
 @step("other files")
