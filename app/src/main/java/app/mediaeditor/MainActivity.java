@@ -561,28 +561,56 @@ public class MainActivity extends Activity {
 
     /** A photo or video in the phone's own library can be used where it is; anything else is copied in. */
     private Uri linkOrKeep(Uri u) throws java.io.IOException {
-        String path = String.valueOf(u.getPath());
-        boolean picture = path.contains("/images/") || path.contains("/video/");
-        return "media".equals(u.getAuthority()) && picture && canReadMedia() ? u : Media.keep(this, u);
+        if (canReadMedia()) {
+            String path = String.valueOf(u.getPath());
+            if ("media".equals(u.getAuthority()) && (path.contains("/images/") || path.contains("/video/"))) return u;
+            Uri same = original(u);
+            if (same != null) return same;
+        }
+        return Media.keep(this, u);
+    }
+
+    /** Gallery can hand over its own address for a file. This finds the one original with that name and size. */
+    private Uri original(Uri u) {
+        String type = getContentResolver().getType(u);
+        if (type == null || !(type.startsWith("image/") || type.startsWith("video/"))) return null;
+        Uri library = type.startsWith("video/") ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        String[] want = {android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE};
+        try (android.database.Cursor c = getContentResolver().query(u, want, null, null, null)) {
+            if (c == null || !c.moveToFirst() || c.isNull(0) || c.isNull(1) || c.getLong(1) <= 0) return null;
+            try (android.database.Cursor m = getContentResolver().query(library, new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.SIZE + "=?",
+                    new String[]{c.getString(0), String.valueOf(c.getLong(1))}, null)) {
+                // two alike: copy rather than guess
+                return m != null && m.getCount() == 1 && m.moveToFirst() ? android.content.ContentUris.withAppendedId(library, m.getLong(0)) : null;
+            }
+        } catch (RuntimeException e) {
+            Log.w("ClipIt", "original not found", e);
+            return null;
+        }
     }
 
     private static final String GALLERY = "com.sec.android.gallery3d";
 
     /** Opens Samsung Gallery; false if this phone has none, so the file picker is used instead. */
     private boolean gallery(String mode, boolean several) {
-        Intent i = new Intent(Intent.ACTION_PICK).setPackage(GALLERY);
-        if (mode.equals("image")) i.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
-        else if (mode.equals("video")) i.setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*");
-        else i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
-        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
-        i.putExtra("multi-pick", several); // Samsung Gallery listens to this one
-        try {
-            startActivityForResult(i, 1);
-            return true;
-        } catch (RuntimeException e) {
-            Log.w("ClipIt", "no Gallery", e);
-            return false;
+        String type = mode.equals("image") ? "image/*" : mode.equals("video") ? "video/*" : "*/*";
+        Uri library = mode.equals("video") ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        Intent one = new Intent(Intent.ACTION_PICK).setDataAndType(library, type);
+        // the way that lets Samsung Gallery pick several
+        Intent more = new Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        for (Intent i : several ? new Intent[]{more, one} : new Intent[]{one, more}) {
+            if (mode.equals("any")) i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+            if (several) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(i.setPackage(GALLERY), 1);
+                return true;
+            } catch (RuntimeException e) {
+                Log.w("ClipIt", "no Gallery", e);
+            }
         }
+        return false;
     }
 
     /** Samsung Gallery may answer with its own list instead of the usual one. */
